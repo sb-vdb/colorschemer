@@ -1,0 +1,5 @@
+services:
+  colorthemer:
+    image: localhost/colorthemer
+    ports:
+      - "3004:8080"
