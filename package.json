@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 4200",
-    "build": "tsc && vite build --base=/colorthemer",
+    "build": "tsc && vite build --base=/colorschemer/",
     "preview": "vite preview"
   },
   "devDependencies": {
