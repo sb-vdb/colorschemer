@@ -1,9 +1,12 @@
 import type { ANSIKey, ColorRef, ColorScheme } from "../types";
 import { ANSI_KEYS } from "../types";
 import {
+  deriveANSIPalette,
+  hexToHSL,
   isANSIKey,
   isValidHex,
   makeColor,
+  nearestXTermKey,
   normalizeHex,
   resolveColor,
 } from "../color-utils";
@@ -27,10 +30,7 @@ let _activeTab: "ansi" | "layout" | "syntax" = "ansi";
 
 // ─── ANSI color row ─────────────────────────────────────────────────────────
 
-function createANSIRow(
-  key: ANSIKey,
-  scheme: ColorScheme,
-): HTMLElement {
+function createANSIRow(key: ANSIKey, scheme: ColorScheme): HTMLElement {
   const color = scheme.ansi[key];
   const row = document.createElement("div");
   row.className = "ansi-row";
@@ -55,7 +55,7 @@ function createANSIRow(
   picker.addEventListener("input", () => {
     hexInput.value = picker.value;
     withInternal(() =>
-      ConfigState.update(["ansi", key], makeColor(key, picker.value))
+      ConfigState.update(["ansi", key], makeColor(key, picker.value)),
     );
   });
 
@@ -68,7 +68,7 @@ function createANSIRow(
       hexInput.value = norm;
       picker.value = norm;
       withInternal(() =>
-        ConfigState.update(["ansi", key], makeColor(key, norm))
+        ConfigState.update(["ansi", key], makeColor(key, norm)),
       );
     } else {
       hexInput.value = color.hex; // revert
@@ -103,7 +103,7 @@ function createColorRefRow(
   const select = document.createElement("select");
   select.className = "ansi-ref-select";
 
-  ANSI_KEYS.forEach(k => {
+  ANSI_KEYS.forEach((k) => {
     const opt = document.createElement("option");
     opt.value = k;
     opt.textContent = k;
@@ -205,13 +205,99 @@ function createColorRefRow(
 
 // ─── Tab content builders ────────────────────────────────────────────────────
 
+function createPaletteDeriver(): HTMLElement {
+  const section = document.createElement("div");
+  section.className = "deriver-section";
+
+  const heading = document.createElement("div");
+  heading.className = "deriver-heading";
+  heading.textContent = "Palette Deriver";
+  section.appendChild(heading);
+
+  const hint = document.createElement("p");
+  hint.className = "section-hint";
+  hint.style.paddingBottom = "0.4rem";
+  hint.textContent =
+    "Pick a base color — saturation locks, hues spread relative to the nearest xterm color, lightness scales for dark/light mode.";
+  section.appendChild(hint);
+
+  const pickerRow = document.createElement("div");
+  pickerRow.className = "deriver-row";
+
+  const picker = document.createElement("input");
+  picker.type = "color";
+  picker.className = "color-picker";
+  picker.value = ConfigState.current.ansi.blue.hex;
+
+  const hexInput = document.createElement("input");
+  hexInput.type = "text";
+  hexInput.className = "hex-input";
+  hexInput.value = picker.value;
+  hexInput.maxLength = 7;
+  hexInput.spellcheck = false;
+
+  const badge = document.createElement("span");
+  badge.className = "deriver-badge";
+
+  function updateBadge(hex: string) {
+    const { h, l } = hexToHSL(hex);
+    const nearest = nearestXTermKey(h);
+    const mode = l < 50 ? "dark" : "light";
+    badge.textContent = `≈ ${nearest} · ${mode}`;
+  }
+  updateBadge(picker.value);
+
+  picker.addEventListener("input", () => {
+    hexInput.value = picker.value;
+    updateBadge(picker.value);
+  });
+
+  hexInput.addEventListener("change", () => {
+    const raw = hexInput.value.startsWith("#")
+      ? hexInput.value
+      : "#" + hexInput.value;
+    if (isValidHex(raw)) {
+      const norm = normalizeHex(raw);
+      picker.value = norm;
+      hexInput.value = norm;
+      updateBadge(norm);
+    } else {
+      hexInput.value = picker.value;
+    }
+  });
+
+  const deriveBtn = document.createElement("button");
+  deriveBtn.className = "btn accent deriver-btn";
+  deriveBtn.textContent = "Derive Palette";
+  deriveBtn.addEventListener("click", () => {
+    const palette = deriveANSIPalette(picker.value);
+    ConfigState.update(["ansi"], palette);
+  });
+
+  pickerRow.appendChild(picker);
+  pickerRow.appendChild(hexInput);
+  pickerRow.appendChild(badge);
+  section.appendChild(pickerRow);
+  section.appendChild(deriveBtn);
+
+  return section;
+}
+
 function buildANSITab(scheme: ColorScheme): HTMLElement {
   const pane = document.createElement("div");
   pane.className = "tab-pane";
   pane.dataset["tab"] = "ansi";
-  pane.innerHTML = `<p class="section-hint">Base palette — 16 terminal colors. Layout and Syntax fields inherit from these by default.</p>`;
 
-  ANSI_KEYS.forEach(key => {
+  pane.appendChild(createPaletteDeriver());
+
+  const rowsHint = document.createElement("p");
+  rowsHint.className = "section-hint";
+  rowsHint.style.paddingTop = "0.5rem";
+  rowsHint.textContent =
+    "Base palette — 16 terminal colors. Layout and Syntax fields inherit from these by default.";
+  pane.appendChild(rowsHint);
+
+  ANSI_KEYS.forEach((key) => {
     pane.appendChild(createANSIRow(key, scheme));
   });
 
@@ -224,16 +310,20 @@ function buildLayoutTab(scheme: ColorScheme): HTMLElement {
   pane.dataset["tab"] = "layout";
 
   const areas: { key: keyof typeof scheme.layout; label: string }[] = [
-    { key: "general",    label: "General"    },
-    { key: "panels",     label: "Panels"     },
-    { key: "sidebars",   label: "Sidebars"   },
-    { key: "tabs",       label: "Tabs"       },
+    { key: "general", label: "General" },
+    { key: "panels", label: "Panels" },
+    { key: "sidebars", label: "Sidebars" },
+    { key: "tabs", label: "Tabs" },
     { key: "statusbars", label: "Status Bar" },
-    { key: "selection",  label: "Selection"  },
+    { key: "selection", label: "Selection" },
   ];
 
   areas.forEach(({ key, label }) => {
-    const area = scheme.layout[key] as { bg: ColorRef; fg: ColorRef; active: ColorRef };
+    const area = scheme.layout[key] as {
+      bg: ColorRef;
+      fg: ColorRef;
+      active: ColorRef;
+    };
     const section = document.createElement("div");
     section.className = "layout-section";
 
@@ -243,19 +333,19 @@ function buildLayoutTab(scheme: ColorScheme): HTMLElement {
     section.appendChild(heading);
 
     section.appendChild(
-      createColorRefRow("bg", area.bg, ref =>
-        ConfigState.update(["layout", key, "bg"], ref)
-      )
+      createColorRefRow("bg", area.bg, (ref) =>
+        ConfigState.update(["layout", key, "bg"], ref),
+      ),
     );
     section.appendChild(
-      createColorRefRow("fg", area.fg, ref =>
-        ConfigState.update(["layout", key, "fg"], ref)
-      )
+      createColorRefRow("fg", area.fg, (ref) =>
+        ConfigState.update(["layout", key, "fg"], ref),
+      ),
     );
     section.appendChild(
-      createColorRefRow("active", area.active, ref =>
-        ConfigState.update(["layout", key, "active"], ref)
-      )
+      createColorRefRow("active", area.active, (ref) =>
+        ConfigState.update(["layout", key, "active"], ref),
+      ),
     );
 
     pane.appendChild(section);
@@ -269,9 +359,9 @@ function buildLayoutTab(scheme: ColorScheme): HTMLElement {
   bHeading.textContent = "Borders";
   bordersSection.appendChild(bHeading);
   bordersSection.appendChild(
-    createColorRefRow("color", scheme.layout.borders.color, ref =>
-      ConfigState.update(["layout", "borders", "color"], ref)
-    )
+    createColorRefRow("color", scheme.layout.borders.color, (ref) =>
+      ConfigState.update(["layout", "borders", "color"], ref),
+    ),
   );
 
   // Opacity slider
@@ -293,7 +383,9 @@ function buildLayoutTab(scheme: ColorScheme): HTMLElement {
   opSlider.addEventListener("input", () => {
     const val = parseFloat(opSlider.value);
     opValue.textContent = val.toFixed(2);
-    withInternal(() => ConfigState.update(["layout", "borders", "opacity"], val));
+    withInternal(() =>
+      ConfigState.update(["layout", "borders", "opacity"], val),
+    );
   });
   opacityRow.appendChild(opLbl);
   opacityRow.appendChild(opSlider);
@@ -309,13 +401,15 @@ function buildSyntaxTab(scheme: ColorScheme): HTMLElement {
   pane.className = "tab-pane";
   pane.dataset["tab"] = "syntax";
 
-  const syntaxKeys = Object.keys(scheme.syntax) as (keyof typeof scheme.syntax)[];
+  const syntaxKeys = Object.keys(
+    scheme.syntax,
+  ) as (keyof typeof scheme.syntax)[];
 
-  syntaxKeys.forEach(key => {
+  syntaxKeys.forEach((key) => {
     pane.appendChild(
-      createColorRefRow(key, scheme.syntax[key], ref =>
-        ConfigState.update(["syntax", key], ref)
-      )
+      createColorRefRow(key, scheme.syntax[key], (ref) =>
+        ConfigState.update(["syntax", key], ref),
+      ),
     );
   });
 
@@ -368,7 +462,7 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   tabBar.className = "panel-tabs";
 
   const tabDefs: { id: "ansi" | "layout" | "syntax"; label: string }[] = [
-    { id: "ansi",   label: "ANSI"   },
+    { id: "ansi", label: "ANSI" },
     { id: "layout", label: "Layout" },
     { id: "syntax", label: "Syntax" },
   ];
@@ -386,11 +480,16 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
     btn.dataset["tab"] = id;
     btn.addEventListener("click", () => {
       _activeTab = id;
-      tabBar.querySelectorAll(".tab-btn").forEach(b =>
-        b.classList.toggle("active", (b as HTMLElement).dataset["tab"] === id)
-      );
-      panes.forEach(p =>
-        p.classList.toggle("active", p.dataset["tab"] === id)
+      tabBar
+        .querySelectorAll(".tab-btn")
+        .forEach((b) =>
+          b.classList.toggle(
+            "active",
+            (b as HTMLElement).dataset["tab"] === id,
+          ),
+        );
+      panes.forEach((p) =>
+        p.classList.toggle("active", p.dataset["tab"] === id),
       );
     });
     tabBar.appendChild(btn);
@@ -401,7 +500,7 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   // ── Tab content ──────────────────────────────────────────────────────────────
   const tabContent = document.createElement("div");
   tabContent.className = "tab-content";
-  panes.forEach(p => {
+  panes.forEach((p) => {
     if (p.dataset["tab"] === _activeTab) p.classList.add("active");
     tabContent.appendChild(p);
   });
@@ -425,7 +524,7 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
     const file = fileInput.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = e => {
+    reader.onload = (e) => {
       try {
         ConfigState.importJSON(e.target!.result as string);
       } catch {
@@ -464,7 +563,9 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   exportGhosttyBtn.textContent = "Export Ghostty";
   exportGhosttyBtn.addEventListener("click", () => {
     // Switch modal to ghostty tab before opening
-    const ghosttyTab = document.querySelector<HTMLElement>('.export-tab[data-format="ghostty"]');
+    const ghosttyTab = document.querySelector<HTMLElement>(
+      '.export-tab[data-format="ghostty"]',
+    );
     ghosttyTab?.click();
     openExportModal(ConfigState.current);
   });
@@ -473,7 +574,9 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   exportZedBtn.className = "btn accent";
   exportZedBtn.textContent = "Export Zed";
   exportZedBtn.addEventListener("click", () => {
-    const zedTab = document.querySelector<HTMLElement>('.export-tab[data-format="zed"]');
+    const zedTab = document.querySelector<HTMLElement>(
+      '.export-tab[data-format="zed"]',
+    );
     zedTab?.click();
     openExportModal(ConfigState.current);
   });
@@ -490,7 +593,7 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
 export function mountConfigPanel(container: HTMLElement): void {
   buildPanel(container, ConfigState.current);
 
-  ConfigState.subscribe(scheme => {
+  ConfigState.subscribe((scheme) => {
     if (!_isInternalUpdate) {
       // External change (undo / redo / import) — rebuild the whole panel.
       buildPanel(container, scheme);
