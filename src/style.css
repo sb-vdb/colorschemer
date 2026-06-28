@@ -10,18 +10,18 @@
 
 :root {
     font-family: "Inter", "Segoe UI", system-ui, sans-serif;
-    font-size: 13px;
+    font-size: 15px;
     line-height: 1.5;
 
     /* App shell colors (not the scheme — always dark) */
     --app-bg: #16161e;
-    --app-surface: #1e1e2e;
-    --app-surface2: #252535;
+    --app-surface: #fff5ee;
+    --app-surface2: #f8f8ff;
     --app-border: #2a2b3d;
-    --app-text: #a9b1d6;
-    --app-text-dim: #565f89;
-    --app-accent: #7aa2f7;
-    --app-accent2: #bb9af7;
+    --app-text: #696969;
+    --app-text-dim: #2a2b3d;
+    --app-accent: #f08080;
+    --app-accent2: #191970;
     --app-danger: #f7768e;
     --app-success: #9ece6a;
 }
@@ -37,7 +37,7 @@ body {
 
 #app {
     display: grid;
-    grid-template-columns: 380px 1fr;
+    grid-template-columns: 500px 1fr;
     height: 100dvh;
     overflow: hidden;
 }
@@ -63,8 +63,8 @@ body {
 
 .scheme-name-input {
     flex: 1;
-    background: var(--app-bg);
-    border: 1px solid var(--app-border);
+    background: var(--app-surface);
+    border: 1px solid var(--app-surface2);
     border-radius: 4px;
     color: var(--app-text);
     padding: 0.3rem 0.6rem;
@@ -128,7 +128,7 @@ body {
 }
 .btn.accent {
     background: var(--app-accent);
-    color: #1a1b26;
+    color: #fff5ee;
     font-weight: 600;
 }
 
@@ -200,8 +200,8 @@ body {
 }
 
 .color-picker {
-    width: 2rem;
-    height: 1.6rem;
+    width: 2.5rem;
+    height: 2rem;
     border: 1px solid var(--app-border);
     border-radius: 3px;
     cursor: pointer;
@@ -210,8 +210,8 @@ body {
     flex-shrink: 0;
 }
 .color-picker.small {
-    width: 1.6rem;
-    height: 1.6rem;
+    width: 2.5rem;
+    height: 2rem;
 }
 
 .color-name {
@@ -222,7 +222,7 @@ body {
 }
 
 .hex-input {
-    background: var(--app-bg);
+    background: var(--app-surface2);
     border: 1px solid var(--app-border);
     border-radius: 3px;
     color: var(--app-text);
@@ -269,7 +269,7 @@ body {
 }
 
 .ansi-ref-select {
-    background: var(--app-bg);
+    background: var(--app-surface2);
     border: 1px solid var(--app-border);
     border-radius: 3px;
     color: var(--app-text);
@@ -656,7 +656,7 @@ dialog#export-modal::backdrop {
 .export-tab.active {
     background: var(--app-accent);
     border-color: var(--app-accent);
-    color: #1a1b26;
+    color: #fff5ee;
 }
 
 .export-actions {
@@ -669,7 +669,7 @@ dialog#export-modal::backdrop {
     overflow: auto;
     margin: 0.75rem 0 0;
     padding: 0.75rem 1.25rem 1rem;
-    background: var(--app-bg);
+    background: var(--app-surface2);
     border-top: 1px solid var(--app-border);
     font-family: "JetBrains Mono", "Fira Code", monospace;
     font-size: 0.8rem;
@@ -708,7 +708,7 @@ dialog#export-modal::backdrop {
     font-family: "JetBrains Mono", "Fira Code", monospace;
     font-size: 0.75rem;
     color: var(--app-text-dim);
-    background: var(--app-bg);
+    background: var(--app-surface2);
     border: 1px solid var(--app-border);
     border-radius: 3px;
     padding: 0.15rem 0.5rem;
@@ -748,9 +748,21 @@ dialog#export-modal::backdrop {
     background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-    background: var(--app-border);
+    background: var(--app-accent);
     border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: var(--app-text-dim);
+    background: var(--app-accent2);
+}
+
+/* Neutral, locked scrollbar inside the editor preview — independent of the app theme */
+.editor-window ::-webkit-scrollbar-track {
+    background: transparent;
+}
+.editor-window ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 3px;
+}
+.editor-window ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.28);
 }
