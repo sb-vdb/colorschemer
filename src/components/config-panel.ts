@@ -36,11 +36,9 @@ function createANSIRow(key: ANSIKey, scheme: ColorScheme): HTMLElement {
   const row = document.createElement("div");
   row.className = "ansi-row";
 
-  const picker = document.createElement("input");
-  picker.type = "color";
-  picker.className = "color-picker";
-  picker.value = color.hex;
-  picker.title = key;
+  const swatch = document.createElement("span");
+  swatch.className = "color-swatch-circle";
+  swatch.style.backgroundColor = color.hex;
 
   const label = document.createElement("span");
   label.className = "color-name";
@@ -49,16 +47,10 @@ function createANSIRow(key: ANSIKey, scheme: ColorScheme): HTMLElement {
   const hexInput = document.createElement("input");
   hexInput.type = "text";
   hexInput.className = "hex-input";
+  hexInput.dataset.coloris = "";
   hexInput.value = color.hex;
   hexInput.maxLength = 7;
   hexInput.spellcheck = false;
-
-  picker.addEventListener("input", () => {
-    hexInput.value = picker.value;
-    withInternal(() =>
-      ConfigState.update(["ansi", key], makeColor(key, picker.value)),
-    );
-  });
 
   hexInput.addEventListener("change", () => {
     const raw = hexInput.value.startsWith("#")
@@ -67,7 +59,7 @@ function createANSIRow(key: ANSIKey, scheme: ColorScheme): HTMLElement {
     if (isValidHex(raw)) {
       const norm = normalizeHex(raw);
       hexInput.value = norm;
-      picker.value = norm;
+      swatch.style.backgroundColor = norm;
       withInternal(() =>
         ConfigState.update(["ansi", key], makeColor(key, norm)),
       );
@@ -76,7 +68,7 @@ function createANSIRow(key: ANSIKey, scheme: ColorScheme): HTMLElement {
     }
   });
 
-  row.appendChild(picker);
+  row.appendChild(swatch);
   row.appendChild(label);
   row.appendChild(hexInput);
   return row;
@@ -116,14 +108,14 @@ function createColorRefRow(
   select.appendChild(customOpt);
   row.appendChild(select);
 
-  const picker = document.createElement("input");
-  picker.type = "color";
-  picker.className = "color-picker small";
-  row.appendChild(picker);
+  const customSwatch = document.createElement("span");
+  customSwatch.className = "color-swatch-circle small";
+  row.appendChild(customSwatch);
 
   const hexInput = document.createElement("input");
   hexInput.type = "text";
   hexInput.className = "hex-input small";
+  hexInput.dataset.coloris = "";
   hexInput.maxLength = 7;
   hexInput.spellcheck = false;
   row.appendChild(hexInput);
@@ -141,13 +133,13 @@ function createColorRefRow(
   function applyUI(ref: ColorRef) {
     if (isANSIKey(ref)) {
       select.value = ref;
-      picker.style.display = "none";
+      customSwatch.style.display = "none";
       hexInput.style.display = "none";
     } else {
       select.value = "custom";
-      picker.style.display = "";
+      customSwatch.style.display = "";
       hexInput.style.display = "";
-      picker.value = ref.hex;
+      customSwatch.style.backgroundColor = ref.hex;
       hexInput.value = ref.hex;
     }
     applySwatch(ref);
@@ -158,24 +150,17 @@ function createColorRefRow(
   select.addEventListener("change", () => {
     if (select.value === "custom") {
       const hex = resolveColor(currentRef, ConfigState.current.ansi).hex;
-      picker.style.display = "";
+      customSwatch.style.display = "";
       hexInput.style.display = "";
-      picker.value = hex;
+      customSwatch.style.backgroundColor = hex;
       hexInput.value = hex;
       currentRef = makeColor("custom", hex);
     } else {
-      picker.style.display = "none";
+      customSwatch.style.display = "none";
       hexInput.style.display = "none";
       currentRef = select.value as ANSIKey;
     }
     applySwatch(currentRef);
-    withInternal(() => onChange(currentRef));
-  });
-
-  picker.addEventListener("input", () => {
-    hexInput.value = picker.value;
-    currentRef = makeColor("custom", picker.value);
-    swatch.style.backgroundColor = picker.value;
     withInternal(() => onChange(currentRef));
   });
 
@@ -186,17 +171,17 @@ function createColorRefRow(
     if (isValidHex(raw)) {
       const norm = normalizeHex(raw);
       hexInput.value = norm;
-      picker.value = norm;
+      customSwatch.style.backgroundColor = norm;
       currentRef = makeColor("custom", norm);
       swatch.style.backgroundColor = norm;
       withInternal(() => onChange(currentRef));
     } else {
       if (isANSIKey(currentRef)) {
         hexInput.style.display = "none";
-        picker.style.display = "none";
+        customSwatch.style.display = "none";
       } else {
         hexInput.value = currentRef.hex;
-        picker.value = currentRef.hex;
+        customSwatch.style.backgroundColor = currentRef.hex;
       }
     }
   });
@@ -225,17 +210,19 @@ function createPaletteDeriver(): HTMLElement {
   const pickerRow = document.createElement("div");
   pickerRow.className = "deriver-row";
 
-  const picker = document.createElement("input");
-  picker.type = "color";
-  picker.className = "color-picker";
-  picker.value = ConfigState.current.ansi.blue.hex;
+  const swatch = document.createElement("span");
+  swatch.className = "color-swatch-circle";
 
   const hexInput = document.createElement("input");
   hexInput.type = "text";
   hexInput.className = "hex-input";
-  hexInput.value = picker.value;
+  hexInput.dataset.coloris = "";
   hexInput.maxLength = 7;
   hexInput.spellcheck = false;
+
+  let currentHex = ConfigState.current.ansi.blue.hex;
+  swatch.style.backgroundColor = currentHex;
+  hexInput.value = currentHex;
 
   const badge = document.createElement("span");
   badge.className = "deriver-badge";
@@ -246,12 +233,7 @@ function createPaletteDeriver(): HTMLElement {
     const mode = l < 50 ? "dark" : "light";
     badge.textContent = `≈ ${nearest} · ${mode}`;
   }
-  updateBadge(picker.value);
-
-  picker.addEventListener("input", () => {
-    hexInput.value = picker.value;
-    updateBadge(picker.value);
-  });
+  updateBadge(currentHex);
 
   hexInput.addEventListener("change", () => {
     const raw = hexInput.value.startsWith("#")
@@ -259,11 +241,12 @@ function createPaletteDeriver(): HTMLElement {
       : "#" + hexInput.value;
     if (isValidHex(raw)) {
       const norm = normalizeHex(raw);
-      picker.value = norm;
+      currentHex = norm;
+      swatch.style.backgroundColor = norm;
       hexInput.value = norm;
       updateBadge(norm);
     } else {
-      hexInput.value = picker.value;
+      hexInput.value = currentHex;
     }
   });
 
@@ -271,11 +254,11 @@ function createPaletteDeriver(): HTMLElement {
   deriveBtn.className = "btn accent deriver-btn";
   deriveBtn.textContent = "Derive Palette";
   deriveBtn.addEventListener("click", () => {
-    const palette = deriveANSIPalette(picker.value);
+    const palette = deriveANSIPalette(currentHex);
     ConfigState.update(["ansi"], palette);
   });
 
-  pickerRow.appendChild(picker);
+  pickerRow.appendChild(swatch);
   pickerRow.appendChild(hexInput);
   pickerRow.appendChild(badge);
   section.appendChild(pickerRow);
