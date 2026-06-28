@@ -293,10 +293,10 @@ export function deriveANSIPalette(baseHex: string): ANSIColors {
     lgray = hslToColor("lgray", baseH, aSat, 62);
     white = hslToColor("white", baseH, aSat, 88);
   } else {
-    black = hslToColor("black", baseH, aSat, 92);
-    gray = hslToColor("gray", baseH, aSat, 66);
-    lgray = hslToColor("lgray", baseH, aSat, 40);
-    white = hslToColor("white", baseH, aSat, 14);
+    black = hslToColor("black", baseH, aSat, 14);
+    gray = hslToColor("gray", baseH, aSat, 40);
+    lgray = hslToColor("lgray", baseH, aSat, 66);
+    white = hslToColor("white", baseH, aSat, 92);
   }
 
   return {
