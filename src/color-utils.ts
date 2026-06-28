@@ -1,4 +1,14 @@
-import type { Color, ColorRef, ANSIColors, ANSIKey } from "./types";
+import type {
+  Color,
+  ColorRef,
+  ANSIColors,
+  ANSIKey,
+  ColorScheme,
+  LayoutColors,
+  SyntaxColors,
+  ColoredArea,
+  OpaqueColor,
+} from "./types";
 
 export function hexToHSL(hex: string): { h: number; s: number; l: number } {
   const raw = hex.replace("#", "");
@@ -137,6 +147,96 @@ export function nearestXTermKey(hue: number): string {
     }
   }
   return best;
+}
+
+// ─── Theme variant deriver ──────────────────────────────────────────────────
+
+/**
+ * Maps each ANSI key to its light/dark counterpart:
+ * normals ↔ brights, black ↔ white, gray ↔ lgray.
+ */
+export const ANSI_FLIP_MAP: Record<ANSIKey, ANSIKey> = {
+  black: "white",
+  white: "black",
+  gray: "lgray",
+  lgray: "gray",
+  red: "lred",
+  lred: "red",
+  green: "lgreen",
+  lgreen: "green",
+  yellow: "lyellow",
+  lyellow: "yellow",
+  blue: "lblue",
+  lblue: "blue",
+  purple: "lpurple",
+  lpurple: "purple",
+  cyan: "lcyan",
+  lcyan: "cyan",
+};
+
+/**
+ * Flip a single ColorRef for theme inversion.
+ * - ANSI key → swapped to its bright/dim counterpart via ANSI_FLIP_MAP.
+ * - Custom Color → lightness is mirrored (100 − l), saturation locked.
+ */
+export function flipColorRef(ref: ColorRef): ColorRef {
+  if (isANSIKey(ref)) return ANSI_FLIP_MAP[ref];
+  const newL = Math.round(100 - ref.l);
+  return hslToColor(ref.name, ref.h, ref.s, newL);
+}
+
+function flipArea(area: ColoredArea): ColoredArea {
+  return {
+    bg: flipColorRef(area.bg),
+    fg: flipColorRef(area.fg),
+    active: flipColorRef(area.active),
+  };
+}
+
+function flipOpaqueColor(oc: OpaqueColor): OpaqueColor {
+  return { color: flipColorRef(oc.color), opacity: oc.opacity };
+}
+
+/**
+ * Derive the opposite theme variant (dark → light or light → dark) for the
+ * Layout and Syntax layers of a ColorScheme.
+ *
+ * Rules (mirrors the Palette Deriver philosophy):
+ * - ANSI key references are remapped to their bright/dim counterpart.
+ * - Custom Color values have their lightness inverted (100 − l) while
+ *   saturation is kept locked.
+ * - Opacity and hue are never touched.
+ */
+export function deriveOppositeTheme(
+  scheme: ColorScheme,
+): Pick<ColorScheme, "layout" | "syntax"> {
+  const { layout, syntax } = scheme;
+
+  const newLayout: LayoutColors = {
+    general: flipArea(layout.general),
+    panels: flipArea(layout.panels),
+    sidebars: flipArea(layout.sidebars),
+    tabs: flipArea(layout.tabs),
+    statusbars: flipArea(layout.statusbars),
+    borders: flipOpaqueColor(layout.borders),
+    selection: flipArea(layout.selection),
+  };
+
+  const newSyntax: SyntaxColors = {
+    keywords: flipColorRef(syntax.keywords),
+    types: flipColorRef(syntax.types),
+    functions: flipColorRef(syntax.functions),
+    methods: flipColorRef(syntax.methods),
+    variables: flipColorRef(syntax.variables),
+    constants: flipColorRef(syntax.constants),
+    strings: flipColorRef(syntax.strings),
+    numbers: flipColorRef(syntax.numbers),
+    comments: flipColorRef(syntax.comments),
+    operators: flipColorRef(syntax.operators),
+    punctuation: flipColorRef(syntax.punctuation),
+  };
+
+  return { layout: newLayout, syntax: newSyntax };
 }
 
 /**

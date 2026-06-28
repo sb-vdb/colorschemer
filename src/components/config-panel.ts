@@ -2,6 +2,7 @@ import type { ANSIKey, ColorRef, ColorScheme } from "../types";
 import { ANSI_KEYS } from "../types";
 import {
   deriveANSIPalette,
+  deriveOppositeTheme,
   hexToHSL,
   isANSIKey,
   isValidHex,
@@ -416,7 +417,54 @@ function buildSyntaxTab(scheme: ColorScheme): HTMLElement {
   return pane;
 }
 
-// ─── Full panel builder ──────────────────────────────────────────────────────
+// ─── Theme Switcher ───────────────────────────────────────────────────
+
+function createThemeSwitcher(): HTMLElement {
+  const section = document.createElement("div");
+  section.className = "theme-switcher-section";
+
+  const heading = document.createElement("div");
+  heading.className = "deriver-heading";
+  heading.textContent = "Theme Switcher";
+  section.appendChild(heading);
+
+  const hint = document.createElement("p");
+  hint.className = "section-hint";
+  hint.textContent =
+    "Flip Layout & Syntax colors between dark and light — ANSI references swap to their bright/dim counterpart, custom colors have lightness inverted (saturation locked).";
+  section.appendChild(hint);
+
+  const row = document.createElement("div");
+  row.className = "deriver-row theme-switcher-row";
+
+  const badge = document.createElement("span");
+  badge.className = "deriver-badge";
+
+  function updateBadge() {
+    const scheme = ConfigState.current;
+    const bgColor = resolveColor(scheme.layout.general.bg, scheme.ansi);
+    const isDark = bgColor.l < 50;
+    badge.textContent = isDark ? "🌙 dark → ☀️ light" : "☀️ light → 🌙 dark";
+  }
+  updateBadge();
+
+  const switchBtn = document.createElement("button");
+  switchBtn.className = "btn accent deriver-btn";
+  switchBtn.textContent = "⇅ Invert Theme";
+  switchBtn.addEventListener("click", () => {
+    const derived = deriveOppositeTheme(ConfigState.current);
+    // patch applies layout + syntax in a single undo/redo history entry
+    ConfigState.patch(derived);
+  });
+
+  row.appendChild(badge);
+  section.appendChild(row);
+  section.appendChild(switchBtn);
+
+  return section;
+}
+
+// ─── Full panel builder ──────────────────────────────────────────────
 
 function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   container.innerHTML = "";
@@ -557,6 +605,12 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
 
   const exportBtns = document.createElement("div");
   exportBtns.className = "footer-row";
+
+  // Theme switcher — above the export target buttons
+  const themeSwitcherRow = document.createElement("div");
+  themeSwitcherRow.className = "footer-row";
+  themeSwitcherRow.appendChild(createThemeSwitcher());
+  footer.appendChild(themeSwitcherRow);
 
   const exportGhosttyBtn = document.createElement("button");
   exportGhosttyBtn.className = "btn accent";

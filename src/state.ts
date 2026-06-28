@@ -62,6 +62,21 @@ export const ConfigState = {
     _notify();
   },
 
+  /**
+   * Merge a partial ColorScheme into the current state in a single history step.
+   * Use this when multiple top-level fields must update atomically (e.g. layout + syntax).
+   */
+  patch(partial: Partial<ColorScheme>): void {
+    if (_offset < 0) {
+      _history = _history.slice(0, _history.length + _offset + 1);
+      _offset = 0;
+    }
+    const next = Object.assign(structuredClone(_current()), partial);
+    _history.push(next);
+    if (_history.length > MAX_HISTORY) _history.shift();
+    _notify();
+  },
+
   undo(): void {
     if (ConfigState.canUndo) {
       _offset -= 1;
