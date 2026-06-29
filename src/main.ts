@@ -20,38 +20,38 @@ function applyCSSVars(scheme: ColorScheme): void {
   }
 
   // Layout
-  root.style.setProperty("--cs-general-bg",       r(layout.general.bg));
-  root.style.setProperty("--cs-general-fg",       r(layout.general.fg));
-  root.style.setProperty("--cs-general-active",   r(layout.general.active));
-  root.style.setProperty("--cs-panels-bg",        r(layout.panels.bg));
-  root.style.setProperty("--cs-panels-fg",        r(layout.panels.fg));
-  root.style.setProperty("--cs-panels-active",    r(layout.panels.active));
-  root.style.setProperty("--cs-sidebars-bg",      r(layout.sidebars.bg));
-  root.style.setProperty("--cs-sidebars-fg",      r(layout.sidebars.fg));
-  root.style.setProperty("--cs-sidebars-active",  r(layout.sidebars.active));
-  root.style.setProperty("--cs-tabs-bg",          r(layout.tabs.bg));
-  root.style.setProperty("--cs-tabs-fg",          r(layout.tabs.fg));
-  root.style.setProperty("--cs-tabs-active",      r(layout.tabs.active));
-  root.style.setProperty("--cs-statusbars-bg",    r(layout.statusbars.bg));
-  root.style.setProperty("--cs-statusbars-fg",    r(layout.statusbars.fg));
-  root.style.setProperty("--cs-statusbars-active",r(layout.statusbars.active));
-  root.style.setProperty("--cs-borders-color",    r(layout.borders.color));
-  root.style.setProperty("--cs-selection-bg",     r(layout.selection.bg));
-  root.style.setProperty("--cs-selection-fg",     r(layout.selection.fg));
+  root.style.setProperty("--cs-general-bg", r(layout.general.bg));
+  root.style.setProperty("--cs-general-fg", r(layout.general.fg));
+  root.style.setProperty("--cs-general-active", r(layout.general.active));
+  root.style.setProperty("--cs-panels-bg", r(layout.panels.bg));
+  root.style.setProperty("--cs-panels-fg", r(layout.panels.fg));
+  root.style.setProperty("--cs-panels-active", r(layout.panels.active));
+  root.style.setProperty("--cs-sidebars-bg", r(layout.sidebars.bg));
+  root.style.setProperty("--cs-sidebars-fg", r(layout.sidebars.fg));
+  root.style.setProperty("--cs-sidebars-active", r(layout.sidebars.active));
+  root.style.setProperty("--cs-tabs-bg", r(layout.tabs.bg));
+  root.style.setProperty("--cs-tabs-fg", r(layout.tabs.fg));
+  root.style.setProperty("--cs-tabs-active", r(layout.tabs.active));
+  root.style.setProperty("--cs-statusbars-bg", r(layout.statusbars.bg));
+  root.style.setProperty("--cs-statusbars-fg", r(layout.statusbars.fg));
+  root.style.setProperty("--cs-statusbars-active", r(layout.statusbars.active));
+  root.style.setProperty("--cs-borders-color", r(layout.borders.color));
+  root.style.setProperty("--cs-selection-bg", r(layout.selection.bg));
+  root.style.setProperty("--cs-selection-fg", r(layout.selection.fg));
   root.style.setProperty("--cs-selection-active", r(layout.selection.active));
 
   // Syntax
-  root.style.setProperty("--cs-syntax-keywords",    r(syntax.keywords));
-  root.style.setProperty("--cs-syntax-types",        r(syntax.types));
-  root.style.setProperty("--cs-syntax-functions",    r(syntax.functions));
-  root.style.setProperty("--cs-syntax-methods",      r(syntax.methods));
-  root.style.setProperty("--cs-syntax-variables",    r(syntax.variables));
-  root.style.setProperty("--cs-syntax-constants",    r(syntax.constants));
-  root.style.setProperty("--cs-syntax-strings",      r(syntax.strings));
-  root.style.setProperty("--cs-syntax-numbers",      r(syntax.numbers));
-  root.style.setProperty("--cs-syntax-comments",     r(syntax.comments));
-  root.style.setProperty("--cs-syntax-operators",    r(syntax.operators));
-  root.style.setProperty("--cs-syntax-punctuation",  r(syntax.punctuation));
+  root.style.setProperty("--cs-syntax-keywords", r(syntax.keywords));
+  root.style.setProperty("--cs-syntax-types", r(syntax.types));
+  root.style.setProperty("--cs-syntax-functions", r(syntax.functions));
+  root.style.setProperty("--cs-syntax-methods", r(syntax.methods));
+  root.style.setProperty("--cs-syntax-variables", r(syntax.variables));
+  root.style.setProperty("--cs-syntax-constants", r(syntax.constants));
+  root.style.setProperty("--cs-syntax-strings", r(syntax.strings));
+  root.style.setProperty("--cs-syntax-numbers", r(syntax.numbers));
+  root.style.setProperty("--cs-syntax-comments", r(syntax.comments));
+  root.style.setProperty("--cs-syntax-operators", r(syntax.operators));
+  root.style.setProperty("--cs-syntax-punctuation", r(syntax.punctuation));
 }
 
 // ─── Bootstrap ───────────────────────────────────────────────────────────────
@@ -71,7 +71,10 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     ConfigState.undo();
   }
-  if ((e.ctrlKey || e.metaKey) && (e.key === "y" || (e.shiftKey && e.key === "z"))) {
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    (e.key === "y" || (e.shiftKey && e.key === "z"))
+  ) {
     e.preventDefault();
     ConfigState.redo();
   }

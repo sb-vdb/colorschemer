@@ -401,7 +401,6 @@ function buildSyntaxTab(scheme: ColorScheme): HTMLElement {
 }
 
 // ─── Theme Switcher ───────────────────────────────────────────────────
-
 function createThemeSwitcher(): HTMLElement {
   const section = document.createElement("div");
   section.className = "theme-switcher-section";
@@ -420,17 +419,6 @@ function createThemeSwitcher(): HTMLElement {
   const row = document.createElement("div");
   row.className = "deriver-row theme-switcher-row";
 
-  const badge = document.createElement("span");
-  badge.className = "deriver-badge";
-
-  function updateBadge() {
-    const scheme = ConfigState.current;
-    const bgColor = resolveColor(scheme.layout.general.bg, scheme.ansi);
-    const isDark = bgColor.l < 50;
-    badge.textContent = isDark ? "🌙 dark → ☀️ light" : "☀️ light → 🌙 dark";
-  }
-  updateBadge();
-
   const switchBtn = document.createElement("button");
   switchBtn.className = "btn accent deriver-btn";
   switchBtn.textContent = "⇅ Invert Theme";
@@ -440,7 +428,6 @@ function createThemeSwitcher(): HTMLElement {
     ConfigState.patch(derived);
   });
 
-  row.appendChild(badge);
   section.appendChild(row);
   section.appendChild(switchBtn);
 

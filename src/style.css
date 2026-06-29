@@ -50,6 +50,7 @@ body {
     border-right: 1px solid var(--app-border);
     overflow: hidden;
     background: var(--app-surface);
+    border-radius: 15px;
 }
 
 .panel-header {
