@@ -6,6 +6,7 @@ import type { ColorRef, ColorScheme } from "./types";
 import { mountConfigPanel } from "./components/config-panel";
 import { mountPreviewPanel } from "./components/preview-panel";
 import { initExportModal } from "./components/export-modal";
+import "./coloris/coloris.js";
 
 // ─── CSS custom property bridge ───────────────────────────────────────────────
 
@@ -59,6 +60,14 @@ function applyCSSVars(scheme: ColorScheme): void {
 ConfigState.init(DEFAULT_SCHEME);
 ConfigState.subscribe(applyCSSVars);
 applyCSSVars(ConfigState.current);
+
+window.Coloris({
+  theme: "pill",
+  formatToggle: true,
+  onChange: (color, _) => {
+    console.log(`The new color is ${color}`);
+  },
+});
 
 // Mount components
 mountConfigPanel(document.getElementById("config-panel")!);
