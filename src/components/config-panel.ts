@@ -400,6 +400,63 @@ function buildSyntaxTab(scheme: ColorScheme): HTMLElement {
   return pane;
 }
 
+// ─── Export Dropdown ──────────────────────────────────────────────────
+function createExportDropdown(): HTMLElement {
+  const wrapper = document.createElement("div");
+  wrapper.className = "export-dropdown";
+
+  const toggleBtn = document.createElement("button");
+  toggleBtn.className = "btn accent export-dropdown-toggle";
+  toggleBtn.textContent = "Export ▾";
+  toggleBtn.setAttribute("aria-haspopup", "true");
+  toggleBtn.setAttribute("aria-expanded", "false");
+
+  const menu = document.createElement("div");
+  menu.className = "export-dropdown-menu";
+
+  const formats: { format: "ghostty" | "zed" | "vscode"; label: string }[] = [
+    { format: "ghostty", label: "Ghostty" },
+    { format: "zed", label: "Zed" },
+    { format: "vscode", label: "VS Code" },
+  ];
+
+  const closeMenu = () => {
+    menu.classList.remove("open");
+    toggleBtn.setAttribute("aria-expanded", "false");
+  };
+
+  formats.forEach(({ format, label }) => {
+    const item = document.createElement("button");
+    item.className = "export-dropdown-item";
+    item.textContent = label;
+    item.addEventListener("click", () => {
+      const tab = document.querySelector<HTMLElement>(
+        `.export-tab[data-format="${format}"]`,
+      );
+      tab?.click();
+      openExportModal(ConfigState.current);
+      closeMenu();
+    });
+    menu.appendChild(item);
+  });
+
+  toggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = menu.classList.toggle("open");
+    toggleBtn.setAttribute("aria-expanded", String(isOpen));
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!wrapper.contains(e.target as Node)) {
+      closeMenu();
+    }
+  });
+
+  wrapper.appendChild(toggleBtn);
+  wrapper.appendChild(menu);
+  return wrapper;
+}
+
 // ─── Theme Switcher ───────────────────────────────────────────────────
 function createThemeSwitcher(): HTMLElement {
   const section = document.createElement("div");
@@ -582,31 +639,7 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   themeSwitcherRow.appendChild(createThemeSwitcher());
   footer.appendChild(themeSwitcherRow);
 
-  const exportGhosttyBtn = document.createElement("button");
-  exportGhosttyBtn.className = "btn accent";
-  exportGhosttyBtn.textContent = "Export Ghostty";
-  exportGhosttyBtn.addEventListener("click", () => {
-    // Switch modal to ghostty tab before opening
-    const ghosttyTab = document.querySelector<HTMLElement>(
-      '.export-tab[data-format="ghostty"]',
-    );
-    ghosttyTab?.click();
-    openExportModal(ConfigState.current);
-  });
-
-  const exportZedBtn = document.createElement("button");
-  exportZedBtn.className = "btn accent";
-  exportZedBtn.textContent = "Export Zed";
-  exportZedBtn.addEventListener("click", () => {
-    const zedTab = document.querySelector<HTMLElement>(
-      '.export-tab[data-format="zed"]',
-    );
-    zedTab?.click();
-    openExportModal(ConfigState.current);
-  });
-
-  exportBtns.appendChild(exportGhosttyBtn);
-  exportBtns.appendChild(exportZedBtn);
+  exportBtns.appendChild(createExportDropdown());
   footer.appendChild(exportBtns);
 
   container.appendChild(footer);

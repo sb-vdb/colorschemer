@@ -342,6 +342,44 @@ body {
     text-align: center;
 }
 
+.export-dropdown {
+    position: relative;
+    flex: 1;
+}
+.export-dropdown-toggle {
+    width: 100%;
+}
+.export-dropdown-menu {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 0.3rem);
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    background: var(--app-surface2);
+    border: 1px solid var(--app-border);
+    border-radius: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    overflow: hidden;
+    z-index: 20;
+}
+.export-dropdown-menu.open {
+    display: flex;
+}
+.export-dropdown-item {
+    border: none;
+    background: transparent;
+    color: var(--app-text);
+    text-align: left;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+.export-dropdown-item:hover {
+    background: var(--app-accent);
+    color: #fff5ee;
+}
+
 /* ── Preview panel (right) ────────────────────────────────────────────────── */
 
 .preview-panel {

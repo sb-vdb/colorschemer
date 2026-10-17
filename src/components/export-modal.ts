@@ -1,8 +1,21 @@
 import type { ColorScheme } from "../types";
 import { toGhostty } from "../exporters/ghostty";
 import { toZed } from "../exporters/zed";
+import { toVSCode } from "../exporters/vscode";
+import { downloadVSCodeExtensionZip } from "../exporters/vscode-extension";
 
-type ExportFormat = "ghostty" | "zed";
+type ExportFormat = "ghostty" | "zed" | "vscode";
+
+function renderForFormat(format: ExportFormat, scheme: ColorScheme): string {
+  switch (format) {
+    case "ghostty":
+      return toGhostty(scheme);
+    case "zed":
+      return toZed(scheme);
+    case "vscode":
+      return toVSCode(scheme);
+  }
+}
 
 let _modal: HTMLDialogElement | null = null;
 
@@ -37,6 +50,7 @@ export function initExportModal(dialog: HTMLDialogElement): void {
   const formats: { id: ExportFormat; label: string }[] = [
     { id: "ghostty", label: "Ghostty" },
     { id: "zed",     label: "Zed"     },
+    { id: "vscode",  label: "VS Code" },
   ];
 
   let activeFormat: ExportFormat = "ghostty";
@@ -45,7 +59,8 @@ export function initExportModal(dialog: HTMLDialogElement): void {
   pre.className = "export-output";
 
   function renderOutput(scheme: ColorScheme) {
-    pre.textContent = activeFormat === "ghostty" ? toGhostty(scheme) : toZed(scheme);
+    pre.textContent = renderForFormat(activeFormat, scheme);
+    downloadBtn.style.display = activeFormat === "vscode" ? "" : "none";
   }
 
   formats.forEach(({ id, label }) => {
@@ -78,6 +93,17 @@ export function initExportModal(dialog: HTMLDialogElement): void {
     });
   });
   actions.appendChild(copyBtn);
+
+  const downloadBtn = document.createElement("button");
+  downloadBtn.className = "btn";
+  downloadBtn.textContent = "Generate & download extension";
+  downloadBtn.style.display = (activeFormat as ExportFormat) === "vscode" ? "" : "none";
+  downloadBtn.addEventListener("click", () => {
+    if (!_currentScheme) return;
+    downloadVSCodeExtensionZip(_currentScheme);
+  });
+  actions.appendChild(downloadBtn);
+
   container.appendChild(actions);
 
   container.appendChild(pre);
@@ -99,7 +125,13 @@ export function openExportModal(scheme: ColorScheme): void {
     ?.dataset["format"] as ExportFormat | undefined ?? "ghostty";
   const pre = _modal.querySelector<HTMLPreElement>(".export-output");
   if (pre) {
-    pre.textContent = activeFmt === "ghostty" ? toGhostty(scheme) : toZed(scheme);
+    pre.textContent = renderForFormat(activeFmt, scheme);
+  }
+  const downloadBtn = Array.from(
+    _modal.querySelectorAll<HTMLButtonElement>(".export-actions .btn"),
+  ).find((b) => b.textContent === "Generate & download extension");
+  if (downloadBtn) {
+    downloadBtn.style.display = activeFmt === "vscode" ? "" : "none";
   }
 
   _modal.showModal();
