@@ -255,7 +255,7 @@ function flipRefs<T extends Record<string, ColorRef>>(refs: T): T {
  * Derive the opposite theme variant (dark → light or light → dark) for the
  * Layout, Syntax, Accent and Status layers of a ColorScheme.
  *
- * Rules (mirrors the Palette Deriver philosophy):
+ * Rules (mirrors the palette deriver philosophy, see `palette-deriver.ts`):
  * - ANSI key references are remapped to their bright/dim counterpart.
  * - Custom Color values have their lightness inverted (100 − l) while
  *   saturation is kept locked.
@@ -280,85 +280,5 @@ export function deriveOppositeTheme(
     syntax: newSyntax,
     accent: newAccent,
     status: newStatus,
-  };
-}
-
-/**
- * Derive a complete 16-color ANSI palette from a single base color.
- *
- * Algorithm:
- * 1. Extract H, S, L from the base color.
- * 2. Find the nearest canonical xterm chromatic hue (0°/red, 60°/yellow, …)
- *    to determine the hue offset the base introduces.
- * 3. Apply that offset to all 6 chromatic hues so the palette "rotates" with
- *    the base color while preserving the relative spread.
- * 4. Lock saturation to the base color's saturation (clamped to a usable range).
- * 5. Determine dark/light: base L < 50 → dark theme, ≥ 50 → light theme.
- *    – Dark: normal chromatic colors at base L, brights +18 L.
- *    – Light: bright chromatic colors at base L, normals −18 L.
- * 6. Achromatic colors (black, gray, lgray, white) get a faint tint of base hue
- *    and are spread across the lightness scale.
- */
-export function deriveANSIPalette(baseHex: string): ANSIColors {
-  const { h: baseH, s: baseS, l: baseL } = hexToHSL(baseHex);
-  const isDark = baseL < 50;
-
-  // Hue offset from the nearest canonical slot
-  const nearestHue = XTERM_CHROMATIC_HUES[nearestXTermKey(baseH)];
-  let hueOffset = baseH - nearestHue;
-  if (hueOffset > 180) hueOffset -= 360;
-  if (hueOffset < -180) hueOffset += 360;
-
-  // Saturation: keep the base saturation, clamped to a usable range
-  const sat = Math.max(40, Math.min(90, baseS));
-
-  // Lightness bands
-  let lNormal: number, lBright: number;
-  if (isDark) {
-    lNormal = Math.max(38, Math.min(62, baseL));
-    lBright = Math.min(80, lNormal + 18);
-  } else {
-    lBright = Math.max(48, Math.min(72, baseL));
-    lNormal = Math.max(28, lBright - 18);
-  }
-
-  const ch = (xtermHue: number) => (((xtermHue + hueOffset) % 360) + 360) % 360;
-  const cn = (name: string, xH: number) =>
-    hslToColor(name, ch(xH), sat, lNormal);
-  const cb = (name: string, xH: number) =>
-    hslToColor(name, ch(xH), sat, lBright);
-
-  // Achromatic: very lightly tinted with base hue
-  const aSat = Math.round(baseS * 0.12);
-  let black: Color, gray: Color, lgray: Color, white: Color;
-  if (isDark) {
-    black = hslToColor("black", baseH, aSat, 12);
-    gray = hslToColor("gray", baseH, aSat, 35);
-    lgray = hslToColor("lgray", baseH, aSat, 62);
-    white = hslToColor("white", baseH, aSat, 88);
-  } else {
-    black = hslToColor("black", baseH, aSat, 14);
-    gray = hslToColor("gray", baseH, aSat, 40);
-    lgray = hslToColor("lgray", baseH, aSat, 66);
-    white = hslToColor("white", baseH, aSat, 92);
-  }
-
-  return {
-    black,
-    red: cn("red", 0),
-    green: cn("green", 120),
-    yellow: cn("yellow", 60),
-    blue: cn("blue", 240),
-    purple: cn("purple", 300),
-    cyan: cn("cyan", 180),
-    lgray,
-    gray,
-    lred: cb("lred", 0),
-    lgreen: cb("lgreen", 120),
-    lyellow: cb("lyellow", 60),
-    lblue: cb("lblue", 240),
-    lpurple: cb("lpurple", 300),
-    lcyan: cb("lcyan", 180),
-    white,
   };
 }

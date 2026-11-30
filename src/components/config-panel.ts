@@ -3,16 +3,14 @@ import { ANSI_KEYS, AREA_KEYS, SURFACE_STATES } from "../types";
 import { AREA_SPECS, deriveSurface } from "../areas";
 import {
   ansiDisplayName,
-  deriveANSIPalette,
   deriveOppositeTheme,
-  hexToHSL,
   isANSIKey,
   isValidHex,
   makeColor,
-  nearestXTermKey,
   normalizeHex,
   resolveColor,
 } from "../color-utils";
+import { deriveANSIPalette } from "../palette-deriver";
 import { ConfigState } from "../state";
 import { openExportModal } from "./export-modal";
 import {
@@ -102,7 +100,21 @@ function createPaletteSquare(key: ANSIKey, scheme: ColorScheme): HTMLElement {
     }
   });
 
-  return square;
+  // The input can't hold children, so the checkbox (only visible while colors
+  // are being selected for derivation) overlays it from a wrapping cell.
+  const cell = document.createElement("div");
+  cell.className = "palette-cell";
+  cell.appendChild(square);
+
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.className = "palette-check";
+  check.dataset["ansiKey"] = key;
+  check.title = `Use ${ansiDisplayName(key)} for derivation`;
+  check.setAttribute("aria-label", `Select ${ansiDisplayName(key)}`);
+  cell.appendChild(check);
+
+  return cell;
 }
 
 function createPaletteMatrix(scheme: ColorScheme): HTMLElement {
@@ -278,91 +290,89 @@ function createColorRefRow(
 
 // ─── Tab content builders ────────────────────────────────────────────────────
 
-function createPaletteDeriver(): HTMLElement {
-  const section = document.createElement("div");
-  section.className = "deriver-section";
+/**
+ * Inline "Generate Palette" row at the bottom of the Base palette group.
+ * "Select Colors" puts the group into selection mode (`.selecting`: every
+ * square shows a checkbox) and swaps itself for "Derive" / "Cancel". Derive
+ * hands the colors of the checked squares to the palette deriver; Cancel just
+ * leaves selection mode again.
+ */
+function createPaletteGenerator(group: HTMLElement): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "palette-generate";
 
-  const heading = document.createElement("div");
-  heading.className = "deriver-heading";
-  heading.textContent = "Palette Deriver";
-  section.appendChild(heading);
+  const title = document.createElement("span");
+  title.className = "palette-generate-title";
+  title.textContent = "Generate Palette";
+  row.appendChild(title);
 
-  const hint = document.createElement("p");
-  hint.className = "section-hint";
-  hint.style.paddingBottom = "0.4rem";
-  hint.textContent =
-    "Pick a base color — saturation locks, hues spread relative to the nearest xterm color, lightness scales for dark/light mode.";
-  section.appendChild(hint);
+  const actions = document.createElement("div");
+  actions.className = "palette-generate-actions";
+  row.appendChild(actions);
 
-  const pickerRow = document.createElement("div");
-  pickerRow.className = "deriver-row";
+  const selectBtn = document.createElement("button");
+  selectBtn.className = "btn accent";
+  selectBtn.textContent = "Select Colors";
 
-  const swatch = document.createElement("span");
-  swatch.className = "color-swatch-circle";
+  const deriveBtn = document.createElement("button");
+  deriveBtn.className = "btn accent";
+  deriveBtn.textContent = "Derive";
 
-  const hexInput = document.createElement("input");
-  hexInput.type = "text";
-  hexInput.className = "hex-input";
-  hexInput.dataset.coloris = "";
-  hexInput.maxLength = 7;
-  hexInput.spellcheck = false;
+  const cancelBtn = document.createElement("button");
+  cancelBtn.className = "btn secondary";
+  cancelBtn.textContent = "Cancel";
 
-  let currentHex = ConfigState.current.ansi.blue.hex;
-  swatch.style.backgroundColor = currentHex;
-  hexInput.value = currentHex;
+  const checks = () =>
+    Array.from(group.querySelectorAll<HTMLInputElement>(".palette-check"));
+  const checkedKeys = () =>
+    checks()
+      .filter((c) => c.checked)
+      .map((c) => c.dataset["ansiKey"] as ANSIKey);
 
-  const badge = document.createElement("span");
-  badge.className = "deriver-badge";
+  const updateDerive = () => {
+    deriveBtn.disabled = checkedKeys().length === 0;
+  };
 
-  function updateBadge(hex: string) {
-    const { h, l } = hexToHSL(hex);
-    const nearest = nearestXTermKey(h);
-    const mode = l < 50 ? "dark" : "light";
-    badge.textContent = `≈ ${nearest} · ${mode}`;
-  }
-  updateBadge(currentHex);
+  const setSelecting = (selecting: boolean) => {
+    group.classList.toggle("selecting", selecting);
+    checks().forEach((c) => (c.checked = false));
+    actions.replaceChildren(
+      ...(selecting ? [deriveBtn, cancelBtn] : [selectBtn]),
+    );
+    updateDerive();
+  };
 
-  hexInput.addEventListener("change", () => {
-    const raw = hexInput.value.startsWith("#")
-      ? hexInput.value
-      : "#" + hexInput.value;
-    if (isValidHex(raw)) {
-      const norm = normalizeHex(raw);
-      currentHex = norm;
-      swatch.style.backgroundColor = norm;
-      hexInput.value = norm;
-      updateBadge(norm);
-    } else {
-      hexInput.value = currentHex;
+  selectBtn.addEventListener("click", () => setSelecting(true));
+  cancelBtn.addEventListener("click", () => setSelecting(false));
+  group.addEventListener("change", (e) => {
+    if ((e.target as HTMLElement).classList.contains("palette-check")) {
+      updateDerive();
     }
   });
 
-  const deriveBtn = document.createElement("button");
-  deriveBtn.className = "btn accent deriver-btn";
-  deriveBtn.textContent = "Derive Palette";
   deriveBtn.addEventListener("click", () => {
-    const palette = deriveANSIPalette(currentHex);
-    ConfigState.update(["ansi"], palette);
+    const keys = checkedKeys();
+    if (keys.length === 0) return;
+    const ansi = ConfigState.current.ansi;
+    // Replaces the palette; the resulting state change rebuilds the panel,
+    // which also leaves selection mode.
+    ConfigState.update(
+      ["ansi"],
+      deriveANSIPalette(keys.map((key) => ansi[key].hex)),
+    );
   });
 
-  pickerRow.appendChild(swatch);
-  pickerRow.appendChild(hexInput);
-  pickerRow.appendChild(badge);
-  section.appendChild(pickerRow);
-  section.appendChild(deriveBtn);
-
-  return section;
+  setSelecting(false);
+  return row;
 }
 
 /**
- * Palette elements (deriver + "Base palette" group with the 2 x 8 matrix), shown
- * at the top of the General tab. Returned as separate elements so the group is
- * a direct child of the pane like the Accent/Status groups: the
- * `.layout-section:last-child` rule would otherwise strip its bottom border.
+ * "Base palette" group with the 2 x 8 matrix and the Generate Palette row,
+ * shown at the top of the General tab. Kept as a direct child of the pane like
+ * the Accent/Status groups: the `.layout-section:last-child` rule would
+ * otherwise strip its bottom border.
  */
-function createPaletteSection(scheme: ColorScheme): HTMLElement[] {
-  const deriver = createPaletteDeriver();
-
+function createPaletteSection(scheme: ColorScheme): HTMLElement {
   const group = document.createElement("div");
   group.className = "layout-section";
 
@@ -378,8 +388,9 @@ function createPaletteSection(scheme: ColorScheme): HTMLElement[] {
   group.appendChild(rowsHint);
 
   group.appendChild(createPaletteMatrix(scheme));
+  group.appendChild(createPaletteGenerator(group));
 
-  return [deriver, group];
+  return group;
 }
 
 function buildLayoutTab(scheme: ColorScheme): HTMLElement {
@@ -540,7 +551,7 @@ function buildGeneralTab(scheme: ColorScheme): HTMLElement {
   pane.className = "tab-pane";
   pane.dataset["tab"] = "general";
 
-  pane.append(...createPaletteSection(scheme));
+  pane.appendChild(createPaletteSection(scheme));
 
   const groups: {
     id: "accent" | "status";
