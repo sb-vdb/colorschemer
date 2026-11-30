@@ -1,12 +1,51 @@
 import type { ColorScheme } from "../types";
-import { resolveColor, hexWithOpacity } from "../color-utils";
+import {
+  resolveColor,
+  hexToHSL,
+  hexWithOpacity,
+  mixHex,
+} from "../color-utils";
+import { resolveSurface } from "../areas";
+
+/** Replaces/appends a 2-digit hex alpha on a `#rrggbb[aa]` color. */
+const withAA = (hex: string, aa: string) => hex.slice(0, 7) + aa;
 
 export function toZed(scheme: ColorScheme): string {
-  const { ansi, layout, syntax } = scheme;
+  const { ansi, layout, syntax, accent, status } = scheme;
   const r = (ref: Parameters<typeof resolveColor>[0]) =>
     resolveColor(ref, ansi).hex;
   const ro = (ref: Parameters<typeof resolveColor>[0], opacity: number) =>
     hexWithOpacity(r(ref), opacity);
+
+  const editor = resolveSurface(scheme, "editor");
+  const panels = resolveSurface(scheme, "panels");
+  const panelsFocus = resolveSurface(scheme, "panels", "focus");
+  const sidebars = resolveSurface(scheme, "sidebars");
+  const sidebarsHover = resolveSurface(scheme, "sidebars", "hover");
+  const sidebarsActive = resolveSurface(scheme, "sidebars", "active");
+  const sidebarsSelected = resolveSurface(scheme, "sidebars", "selected");
+  const tabs = resolveSurface(scheme, "tabs");
+  const tabsActive = resolveSurface(scheme, "tabs", "active");
+  const statusbar = resolveSurface(scheme, "statusbar");
+  const buttons = resolveSurface(scheme, "buttons");
+  const buttonsHover = resolveSurface(scheme, "buttons", "hover");
+  const buttonsActive = resolveSurface(scheme, "buttons", "active");
+  const buttonsSelected = resolveSurface(scheme, "buttons", "selected");
+  const buttonsDisabled = resolveSurface(scheme, "buttons", "disabled");
+  const selection = resolveSurface(scheme, "selection");
+
+  const border = r(layout.borders.color);
+  const primary = r(accent.primary);
+  const cursor = r(accent.cursor);
+
+  const appearance = hexToHSL(editor.bg).l < 50 ? "dark" : "light";
+
+  /** error/warning/success/info → Zed's `<name>`, `.background`, `.border` triple. */
+  const statusEntries = (name: string, hex: string) => ({
+    [name]: hex,
+    [`${name}.background`]: mixHex(editor.bg, hex, 0.15),
+    [`${name}.border`]: mixHex(editor.bg, hex, 0.4),
+  });
 
   const theme = {
     $schema: "https://zed.dev/schema/themes/v0.1.0.json",
@@ -15,72 +54,97 @@ export function toZed(scheme: ColorScheme): string {
     themes: [
       {
         name: scheme.name,
-        appearance: "dark",
+        appearance,
         style: {
           // Core editor
-          background: r(layout.general.bg),
-          foreground: r(layout.general.fg),
-          "editor.background": r(layout.general.bg),
-          "editor.foreground": r(layout.general.fg),
-          "editor.active_line.background": r(layout.panels.bg) + "40",
-          "editor.selection.background": ro(layout.selection.bg, 0.4),
-          "editor.selection.border": r(layout.selection.active),
-          "editor.line_number": r(layout.general.fg) + "55",
-          "editor.active_line_number": r(layout.general.fg),
-          "editor.indent_guide": r(layout.borders.color) + "55",
-          "editor.indent_guide_active": r(layout.borders.color),
-          "editor.wrap_guide": r(layout.borders.color) + "55",
+          background: editor.bg,
+          foreground: editor.fg,
+          "editor.background": editor.bg,
+          "editor.foreground": editor.fg,
+          "editor.active_line.background": withAA(panels.bg, "40"),
+          "editor.line_number": withAA(editor.fg, "55"),
+          "editor.active_line_number": editor.fg,
+          "editor.indent_guide": withAA(border, "55"),
+          "editor.indent_guide_active": border,
+          "editor.wrap_guide": withAA(border, "55"),
+
+          // Cursor & selection
+          players: [
+            {
+              cursor,
+              background: cursor,
+              selection: withAA(selection.bg, "66"),
+            },
+          ],
 
           // Panels & UI chrome
-          "panel.background": r(layout.panels.bg),
-          "panel.focused_border": r(layout.panels.active),
-          "pane.focused_border": r(layout.panels.active),
+          "panel.background": panels.bg,
+          "panel.focused_border": panelsFocus.border,
+          "pane.focused_border": panelsFocus.border,
 
           // Tab bar
-          "tab_bar.background": r(layout.tabs.bg),
-          "tab.active_background": r(layout.general.bg),
-          "tab.inactive_background": r(layout.tabs.bg),
-          "tab.active_foreground": r(layout.tabs.active),
-          "tab.inactive_foreground": r(layout.tabs.fg),
+          "tab_bar.background": tabs.bg,
+          "tab.active_background": tabsActive.bg,
+          "tab.inactive_background": tabs.bg,
+          "tab.active_foreground": tabsActive.fg,
+          "tab.inactive_foreground": tabs.fg,
 
           // Sidebar / project panel
-          "sidebar.background": r(layout.sidebars.bg),
-          "project_panel.background": r(layout.sidebars.bg),
-          "project_panel.foreground": r(layout.sidebars.fg),
+          "sidebar.background": sidebars.bg,
+          "project_panel.background": sidebars.bg,
+          "project_panel.foreground": sidebars.fg,
 
           // Status bar
-          "status_bar.background": r(layout.statusbars.bg),
+          "status_bar.background": statusbar.bg,
 
           // Title bar
-          "title_bar.background": r(layout.panels.bg),
+          "title_bar.background": panels.bg,
 
           // Borders
           border: ro(layout.borders.color, layout.borders.opacity),
-          "border.variant": ro(layout.borders.color, layout.borders.opacity * 0.6),
-          "border.focused": r(layout.panels.active),
-          "border.selected": r(layout.panels.active),
+          "border.variant": ro(
+            layout.borders.color,
+            layout.borders.opacity * 0.6,
+          ),
+          "border.focused": panelsFocus.border,
+          "border.selected": primary,
 
           // Scrollbar
-          "scrollbar.thumb.background": r(layout.borders.color) + "80",
-          "scrollbar.thumb.hover_background": r(layout.borders.color),
-          "scrollbar.track.background": r(layout.panels.bg),
+          "scrollbar.thumb.background": withAA(border, "80"),
+          "scrollbar.thumb.hover_background": border,
+          "scrollbar.track.background": panels.bg,
 
-          // Interactive elements
-          "element.background": r(layout.panels.bg),
-          "element.hover": r(layout.general.fg) + "18",
-          "element.selected": ro(layout.selection.bg, 0.3),
-          "element.active": ro(layout.selection.bg, 0.5),
+          // Interactive elements (buttons)
+          "element.background": buttons.bg,
+          "element.hover": buttonsHover.bg,
+          "element.active": buttonsActive.bg,
+          "element.selected": buttonsSelected.bg,
+          "element.disabled": buttonsDisabled.bg,
+
+          // Ghost elements (list items, transparent buttons)
+          "ghost_element.hover": sidebarsHover.bg,
+          "ghost_element.active": sidebarsActive.bg,
+          "ghost_element.selected": sidebarsSelected.bg,
 
           // Text
-          text: r(layout.general.fg),
-          "text.muted": r(layout.general.fg) + "99",
-          "text.placeholder": r(layout.general.fg) + "66",
-          "text.disabled": r(layout.general.fg) + "44",
-          "text.accent": r(layout.panels.active),
+          text: editor.fg,
+          "text.muted": withAA(editor.fg, "99"),
+          "text.placeholder": withAA(editor.fg, "66"),
+          "text.disabled": withAA(editor.fg, "44"),
+          "text.accent": primary,
+
+          // Status
+          ...statusEntries("error", r(status.error)),
+          ...statusEntries("warning", r(status.warning)),
+          ...statusEntries("success", r(status.success)),
+          ...statusEntries("info", r(status.info)),
+          created: r(status.success),
+          modified: r(status.warning),
+          deleted: r(status.error),
 
           // Terminal ANSI
-          "terminal.background": r(layout.general.bg),
-          "terminal.foreground": r(layout.general.fg),
+          "terminal.background": editor.bg,
+          "terminal.foreground": editor.fg,
           "terminal.ansi.black":          ansi.black.hex,
           "terminal.ansi.red":            ansi.red.hex,
           "terminal.ansi.green":          ansi.green.hex,

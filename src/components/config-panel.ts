@@ -1,6 +1,8 @@
 import type { ANSIKey, ColorRef, ColorScheme } from "../types";
-import { ANSI_KEYS } from "../types";
+import { ANSI_KEYS, AREA_KEYS, SURFACE_STATES } from "../types";
+import { AREA_SPECS, deriveSurface } from "../areas";
 import {
+  ansiDisplayName,
   deriveANSIPalette,
   deriveOppositeTheme,
   hexToHSL,
@@ -31,59 +33,123 @@ function withInternal(fn: () => void) {
 }
 
 // Persisted tab so rebuilds don't reset the user's active tab.
-let _activeTab: "ansi" | "layout" | "syntax" = "ansi";
+type TabId = "general" | "layout" | "syntax";
+let _activeTab: TabId = "general";
 
-// ─── ANSI color row ─────────────────────────────────────────────────────────
+/**
+ * Refreshers for "Auto" swatches (which show a derived color). They are re-run
+ * after every in-panel change so the swatches follow edits made in other rows
+ * without rebuilding the panel (which would close an open color picker).
+ */
+const _autoRefreshers = new Set<() => void>();
 
-function createANSIRow(key: ANSIKey, scheme: ColorScheme): HTMLElement {
+// ─── ANSI palette matrix ────────────────────────────────────────────────────
+
+/**
+ * View-only layout of the 16 ANSI colors as a 2 x 8 matrix (rows: normal / light,
+ * columns: B/W, gray and the six hues). State and ColorScheme keep the canonical
+ * ANSI order; only the presentation is rearranged here.
+ */
+const PALETTE_COLUMNS: { title: string; normal: ANSIKey; light: ANSIKey }[] = [
+  { title: "B/W", normal: "black", light: "white" },
+  { title: "gray", normal: "gray", light: "lgray" },
+  { title: "red", normal: "red", light: "lred" },
+  { title: "green", normal: "green", light: "lgreen" },
+  { title: "yellow", normal: "yellow", light: "lyellow" },
+  { title: "blue", normal: "blue", light: "lblue" },
+  { title: "purple", normal: "purple", light: "lpurple" },
+  { title: "cyan", normal: "cyan", light: "lcyan" },
+];
+
+function createPaletteSquare(key: ANSIKey, scheme: ColorScheme): HTMLElement {
   const color = scheme.ansi[key];
-  const row = document.createElement("div");
-  row.className = "ansi-row";
 
-  const swatch = document.createElement("span");
-  swatch.className = "color-swatch-circle";
-  swatch.style.backgroundColor = color.hex;
+  // A read-only input styled as a square: Coloris binds to it via
+  // [data-coloris] and writes the picked value back into it.
+  const square = document.createElement("input");
+  square.type = "text";
+  square.className = "palette-square";
+  square.dataset.coloris = "";
+  square.value = color.hex;
+  square.readOnly = true;
+  square.spellcheck = false;
+  square.title = `${ansiDisplayName(key)} ${color.hex}`;
+  square.setAttribute("aria-label", ansiDisplayName(key));
+  square.style.backgroundColor = color.hex;
 
-  const label = document.createElement("span");
-  label.className = "color-name";
-  label.textContent = key;
+  const toHex = () =>
+    square.value.startsWith("#") ? square.value : "#" + square.value;
 
-  const hexInput = document.createElement("input");
-  hexInput.type = "text";
-  hexInput.className = "hex-input";
-  hexInput.dataset.coloris = "";
-  hexInput.value = color.hex;
-  hexInput.maxLength = 7;
-  hexInput.spellcheck = false;
+  // Live preview while the picker is being dragged.
+  square.addEventListener("input", () => {
+    const raw = toHex();
+    if (isValidHex(raw)) square.style.backgroundColor = normalizeHex(raw);
+  });
 
-  hexInput.addEventListener("change", () => {
-    const raw = hexInput.value.startsWith("#")
-      ? hexInput.value
-      : "#" + hexInput.value;
+  square.addEventListener("change", () => {
+    const raw = toHex();
     if (isValidHex(raw)) {
       const norm = normalizeHex(raw);
-      hexInput.value = norm;
-      swatch.style.backgroundColor = norm;
+      square.value = norm;
+      square.style.backgroundColor = norm;
+      square.title = `${ansiDisplayName(key)} ${norm}`;
       withInternal(() =>
         ConfigState.update(["ansi", key], makeColor(key, norm)),
       );
     } else {
-      hexInput.value = color.hex; // revert
+      square.value = color.hex; // revert
+      square.style.backgroundColor = color.hex;
     }
   });
 
-  row.appendChild(swatch);
-  row.appendChild(label);
-  row.appendChild(hexInput);
-  return row;
+  return square;
+}
+
+function createPaletteMatrix(scheme: ColorScheme): HTMLElement {
+  const grid = document.createElement("div");
+  grid.className = "palette-matrix";
+
+  const heading = (text: string, className: string) => {
+    const el = document.createElement("span");
+    el.className = `palette-heading ${className}`;
+    el.textContent = text;
+    return el;
+  };
+
+  // Header row: empty corner + column titles.
+  grid.appendChild(document.createElement("span"));
+  for (const col of PALETTE_COLUMNS) {
+    grid.appendChild(heading(col.title, "palette-col-heading"));
+  }
+
+  for (const rowId of ["normal", "light"] as const) {
+    grid.appendChild(heading(rowId, "palette-row-heading"));
+    for (const col of PALETTE_COLUMNS) {
+      grid.appendChild(createPaletteSquare(col[rowId], scheme));
+    }
+  }
+
+  return grid;
 }
 
 // ─── ColorRef row (used by Layout & Syntax) ──────────────────────────────────
+// ─── ColorRef row (used by Layout, Accent, Status & Syntax) ────────────────────────────────────────
+
+interface ColorRefRowOptions {
+  /**
+   * Makes the value optional: an extra "Auto" choice (value `undefined`) is
+   * offered, whose swatch shows the color currently derived by this getter.
+   */
+  auto?: () => string;
+  /** Reserve the Auto column without offering it, to keep rows aligned. */
+  reserveAuto?: boolean;
+}
 
 function createColorRefRow(
   label: string,
-  initial: ColorRef,
-  onChange: (ref: ColorRef) => void,
+  initial: ColorRef | undefined,
+  onChange: (ref: ColorRef | undefined) => void,
+  opts: ColorRefRowOptions = {},
 ): HTMLElement {
   const row = document.createElement("div");
   row.className = "color-ref-row";
@@ -94,33 +160,64 @@ function createColorRefRow(
   row.appendChild(lbl);
 
   const CUSTOM_ID = "custom";
-  const initialHex = resolveColor(initial, ConfigState.current.ansi).hex;
+  const AUTO_ID = "auto";
+  const { auto } = opts;
+  const hasAutoColumn = !!auto || !!opts.reserveAuto;
+  const ansi = () => ConfigState.current.ansi;
+  const hexOf = (ref: ColorRef | undefined) =>
+    ref === undefined ? (auto?.() ?? "#000000") : resolveColor(ref, ansi()).hex;
+
+  const selectedId = (ref: ColorRef | undefined) =>
+    ref === undefined ? AUTO_ID : isANSIKey(ref) ? ref : CUSTOM_ID;
 
   const optionList = createColorOptionList(
     [
-      ...ANSI_KEYS.map((k) => ({
+      ...(hasAutoColumn
+        ? [
+            {
+              id: AUTO_ID,
+              color: auto?.() ?? "transparent",
+              title: "Auto (derived)",
+              placeholder: !auto,
+            },
+          ]
+        : []),
+      ...ANSI_KEYS.map((k, i) => ({
         id: k,
         color: `var(--cs-ansi-${k})`,
-        title: k,
+        title: ansiDisplayName(k),
+        separated: hasAutoColumn && i === 0,
       })),
-      { id: CUSTOM_ID, color: initialHex, title: "Custom…", separated: true },
+      {
+        id: CUSTOM_ID,
+        color: hexOf(initial),
+        title: "Custom…",
+        separated: true,
+      },
     ],
-    isANSIKey(initial) ? initial : CUSTOM_ID,
+    selectedId(initial),
     (id) => {
-      if (id === CUSTOM_ID) {
-        if (isANSIKey(currentRef)) {
-          const hex = resolveColor(currentRef, ConfigState.current.ansi).hex;
-          currentRef = makeColor("custom", hex);
-          hexInput.value = hex;
-          optionList.setColor(CUSTOM_ID, hex);
-          withInternal(() => onChange(currentRef));
+      if (id === AUTO_ID) {
+        if (currentRef === undefined) return;
+        currentRef = undefined;
+        applyUI(currentRef);
+        withInternal(() => onChange(undefined));
+      } else if (id === CUSTOM_ID) {
+        if (currentRef === undefined || isANSIKey(currentRef)) {
+          const hex = hexOf(currentRef);
+          currentRef = makeColor("custom", hex.slice(0, 7));
+          hexInput.value = currentRef.hex;
+          optionList.setColor(CUSTOM_ID, currentRef.hex);
+          const ref = currentRef;
+          withInternal(() => onChange(ref));
         }
         applyUI(currentRef);
         hexInput.click(); // opens the color picker
       } else {
         currentRef = id as ANSIKey;
         applyUI(currentRef);
-        withInternal(() => onChange(currentRef));
+        const ref = currentRef;
+        withInternal(() => onChange(ref));
       }
     },
   );
@@ -134,10 +231,13 @@ function createColorRefRow(
   hexInput.spellcheck = false;
   row.appendChild(hexInput);
 
-  let currentRef: ColorRef = initial;
+  let currentRef: ColorRef | undefined = initial;
 
-  function applyUI(ref: ColorRef) {
-    if (isANSIKey(ref)) {
+  function applyUI(ref: ColorRef | undefined) {
+    if (ref === undefined) {
+      optionList.setSelected(AUTO_ID);
+      hexInput.style.display = "none";
+    } else if (isANSIKey(ref)) {
       optionList.setSelected(ref);
       hexInput.style.display = "none";
     } else {
@@ -150,6 +250,13 @@ function createColorRefRow(
 
   applyUI(initial);
 
+  if (auto) {
+    _autoRefreshers.add(() => {
+      optionList.setColor(AUTO_ID, auto());
+      if (currentRef === undefined) optionList.setColor(CUSTOM_ID, auto());
+    });
+  }
+
   hexInput.addEventListener("change", () => {
     const raw = hexInput.value.startsWith("#")
       ? hexInput.value
@@ -157,9 +264,10 @@ function createColorRefRow(
     if (isValidHex(raw)) {
       const norm = normalizeHex(raw);
       hexInput.value = norm;
-      currentRef = makeColor("custom", norm);
-      applyUI(currentRef);
-      withInternal(() => onChange(currentRef));
+      const ref = makeColor("custom", norm);
+      currentRef = ref;
+      applyUI(ref);
+      withInternal(() => onChange(ref));
     } else {
       applyUI(currentRef);
     }
@@ -246,25 +354,32 @@ function createPaletteDeriver(): HTMLElement {
   return section;
 }
 
-function buildANSITab(scheme: ColorScheme): HTMLElement {
-  const pane = document.createElement("div");
-  pane.className = "tab-pane";
-  pane.dataset["tab"] = "ansi";
+/**
+ * Palette elements (deriver + "Base palette" group with the 2 x 8 matrix), shown
+ * at the top of the General tab. Returned as separate elements so the group is
+ * a direct child of the pane like the Accent/Status groups: the
+ * `.layout-section:last-child` rule would otherwise strip its bottom border.
+ */
+function createPaletteSection(scheme: ColorScheme): HTMLElement[] {
+  const deriver = createPaletteDeriver();
 
-  pane.appendChild(createPaletteDeriver());
+  const group = document.createElement("div");
+  group.className = "layout-section";
+
+  const title = document.createElement("h4");
+  title.className = "section-title";
+  title.textContent = "Base palette";
+  group.appendChild(title);
 
   const rowsHint = document.createElement("p");
   rowsHint.className = "section-hint";
-  rowsHint.style.paddingTop = "0.5rem";
   rowsHint.textContent =
-    "Base palette — 16 terminal colors. Layout and Syntax fields inherit from these by default.";
-  pane.appendChild(rowsHint);
+    "16 terminal colors. Layout and Syntax fields inherit from these by default.";
+  group.appendChild(rowsHint);
 
-  ANSI_KEYS.forEach((key) => {
-    pane.appendChild(createANSIRow(key, scheme));
-  });
+  group.appendChild(createPaletteMatrix(scheme));
 
-  return pane;
+  return [deriver, group];
 }
 
 function buildLayoutTab(scheme: ColorScheme): HTMLElement {
@@ -272,45 +387,81 @@ function buildLayoutTab(scheme: ColorScheme): HTMLElement {
   pane.className = "tab-pane";
   pane.dataset["tab"] = "layout";
 
-  const areas: { key: keyof typeof scheme.layout; label: string }[] = [
-    { key: "general", label: "General" },
-    { key: "panels", label: "Panels" },
-    { key: "sidebars", label: "Sidebars" },
-    { key: "tabs", label: "Tabs" },
-    { key: "statusbars", label: "Status Bar" },
-    { key: "selection", label: "Selection" },
-  ];
+  const hint = document.createElement("p");
+  hint.className = "section-hint";
+  hint.textContent =
+    "Each area has a base surface. State rows (hover, active, focus, …) are derived from it; pick a color to override, or Auto to go back to the derived value.";
+  pane.appendChild(hint);
 
-  areas.forEach(({ key, label }) => {
-    const area = scheme.layout[key] as {
-      bg: ColorRef;
-      fg: ColorRef;
-      active: ColorRef;
-    };
+  AREA_KEYS.forEach((key) => {
+    const area = scheme.layout[key];
+    const spec = AREA_SPECS[key];
+
     const section = document.createElement("div");
     section.className = "layout-section";
 
     const heading = document.createElement("h4");
     heading.className = "section-title";
-    heading.textContent = label;
+    heading.textContent = spec.label;
     section.appendChild(heading);
-    section.appendChild(createColorOptionHeader(ANSI_KEYS.length));
+    section.appendChild(createColorOptionHeader(ANSI_KEYS.length, true));
 
+    // Base surface: bg/fg are required, border falls back to the global one.
     section.appendChild(
-      createColorRefRow("bg", area.bg, (ref) =>
-        ConfigState.update(["layout", key, "bg"], ref),
+      createColorRefRow(
+        "bg",
+        area.base.bg,
+        (ref) => ConfigState.update(["layout", key, "base", "bg"], ref),
+        { reserveAuto: true },
       ),
     );
     section.appendChild(
-      createColorRefRow("fg", area.fg, (ref) =>
-        ConfigState.update(["layout", key, "fg"], ref),
+      createColorRefRow(
+        "fg",
+        area.base.fg,
+        (ref) => ConfigState.update(["layout", key, "base", "fg"], ref),
+        { reserveAuto: true },
       ),
     );
     section.appendChild(
-      createColorRefRow("active", area.active, (ref) =>
-        ConfigState.update(["layout", key, "active"], ref),
+      createColorRefRow(
+        "border",
+        area.base.border,
+        (ref) => ConfigState.update(["layout", key, "base", "border"], ref),
+        {
+          auto: () =>
+            resolveColor(
+              ConfigState.current.layout.borders.color,
+              ConfigState.current.ansi,
+            ).hex,
+        },
       ),
     );
+
+    // State overrides, limited to what makes sense for this kind of area.
+    SURFACE_STATES.forEach((state) => {
+      const props = spec.editable[state];
+      if (!props || props.length === 0) return;
+
+      const title = document.createElement("div");
+      title.className = "state-title";
+      title.textContent = `on ${state}`;
+      section.appendChild(title);
+
+      props.forEach((prop) => {
+        section.appendChild(
+          createColorRefRow(
+            prop,
+            area.states?.[state]?.[prop],
+            (ref) =>
+              ConfigState.update(["layout", key, "states", state, prop], ref),
+            {
+              auto: () => deriveSurface(ConfigState.current, key, state)[prop],
+            },
+          ),
+        );
+      });
+    });
 
     pane.appendChild(section);
   });
@@ -378,6 +529,62 @@ function buildSyntaxTab(scheme: ColorScheme): HTMLElement {
         ConfigState.update(["syntax", key], ref),
       ),
     );
+  });
+
+  return pane;
+}
+
+/** General tab: the base palette, followed by the Accent and Status groups of ColorRefs. */
+function buildGeneralTab(scheme: ColorScheme): HTMLElement {
+  const pane = document.createElement("div");
+  pane.className = "tab-pane";
+  pane.dataset["tab"] = "general";
+
+  pane.append(...createPaletteSection(scheme));
+
+  const groups: {
+    id: "accent" | "status";
+    title: string;
+    hint: string;
+  }[] = [
+    {
+      id: "accent",
+      title: "Accent",
+      hint: "Interaction colors that belong to no particular area: primary drives focus rings and selected-item tints, cursor and link are used by editors and terminals.",
+    },
+    {
+      id: "status",
+      title: "Status",
+      hint: "Semantic status colors for diagnostics, version control and notifications. Exported to targets that support them.",
+    },
+  ];
+
+  groups.forEach(({ id, title, hint }) => {
+    const section = document.createElement("div");
+    section.className = "layout-section";
+
+    const heading = document.createElement("h4");
+    heading.className = "section-title";
+    heading.textContent = title;
+    section.appendChild(heading);
+
+    const hintEl = document.createElement("p");
+    hintEl.className = "section-hint";
+    hintEl.textContent = hint;
+    section.appendChild(hintEl);
+
+    section.appendChild(createColorOptionHeader(ANSI_KEYS.length));
+
+    const group = scheme[id] as Record<string, ColorRef>;
+    Object.keys(group).forEach((key) => {
+      section.appendChild(
+        createColorRefRow(key, group[key], (ref) =>
+          ConfigState.update([id, key], ref),
+        ),
+      );
+    });
+
+    pane.appendChild(section);
   });
 
   return pane;
@@ -453,7 +660,7 @@ function createThemeSwitcher(): HTMLElement {
   const hint = document.createElement("p");
   hint.className = "section-hint";
   hint.textContent =
-    "Flip Layout & Syntax colors between dark and light — ANSI references swap to their bright/dim counterpart, custom colors have lightness inverted (saturation locked).";
+    "Flip Layout, Accent, Status & Syntax colors between dark and light — ANSI references swap to their bright/dim counterpart, custom colors have lightness inverted (saturation locked).";
   section.appendChild(hint);
 
   const row = document.createElement("div");
@@ -478,6 +685,7 @@ function createThemeSwitcher(): HTMLElement {
 
 function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   container.innerHTML = "";
+  _autoRefreshers.clear();
 
   // ── Header ──────────────────────────────────────────────────────────────────
   const header = document.createElement("div");
@@ -519,14 +727,14 @@ function buildPanel(container: HTMLElement, scheme: ColorScheme): void {
   const tabBar = document.createElement("div");
   tabBar.className = "panel-tabs";
 
-  const tabDefs: { id: "ansi" | "layout" | "syntax"; label: string }[] = [
-    { id: "ansi", label: "ANSI" },
+  const tabDefs: { id: TabId; label: string }[] = [
+    { id: "general", label: "General" },
     { id: "layout", label: "Layout" },
     { id: "syntax", label: "Syntax" },
   ];
 
   const panes: HTMLElement[] = [
-    buildANSITab(scheme),
+    buildGeneralTab(scheme),
     buildLayoutTab(scheme),
     buildSyntaxTab(scheme),
   ];
@@ -637,6 +845,8 @@ export function mountConfigPanel(container: HTMLElement): void {
     if (!_isInternalUpdate) {
       // External change (undo / redo / import) — rebuild the whole panel.
       buildPanel(container, scheme);
+    } else {
+      _autoRefreshers.forEach((refresh) => refresh());
     }
   });
 }

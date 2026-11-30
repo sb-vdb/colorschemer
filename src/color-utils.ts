@@ -6,9 +6,14 @@ import type {
   ColorScheme,
   LayoutColors,
   SyntaxColors,
-  ColoredArea,
+  AccentColors,
+  StatusColors,
+  Area,
+  Surface,
+  SurfaceState,
   OpaqueColor,
 } from "./types";
+import { AREA_KEYS } from "./types";
 
 export function hexToHSL(hex: string): { h: number; s: number; l: number } {
   const raw = hex.replace("#", "");
@@ -83,17 +88,49 @@ export function isANSIKey(ref: ColorRef): ref is ANSIKey {
   return typeof ref === "string";
 }
 
+/** Human-readable name of an ANSI key: "lred" → "light red". */
+export function ansiDisplayName(key: ANSIKey): string {
+  return key.startsWith("l") ? `light ${key.slice(1)}` : key;
+}
+
 export function resolveColor(ref: ColorRef, ansi: ANSIColors): Color {
   if (isANSIKey(ref)) return ansi[ref];
   return ref;
 }
 
-/** Returns a CSS hex color string with an appended 2-digit alpha (e.g. #rrggbbaa). */
+/**
+ * Returns a CSS hex color string with a 2-digit alpha (e.g. #rrggbbaa).
+ * Any alpha already present in `hex` is replaced.
+ */
 export function hexWithOpacity(hex: string, opacity: number): string {
   const alpha = Math.round(Math.max(0, Math.min(1, opacity)) * 255)
     .toString(16)
     .padStart(2, "0");
-  return hex + alpha;
+  return hex.slice(0, 7) + alpha;
+}
+
+/**
+ * Linear sRGB-channel mix of two hex colors: `t = 0` yields `a`, `t = 1`
+ * yields `b`. Alpha is ignored; the result is always opaque `#rrggbb`.
+ */
+export function mixHex(a: string, b: string, t: number): string {
+  const parse = (hex: string) => {
+    const n = normalizeHex(hex.slice(0, 7));
+    return [1, 3, 5].map((i) => parseInt(n.slice(i, i + 2), 16));
+  };
+  const ca = parse(a);
+  const cb = parse(b);
+  const clamped = Math.max(0, Math.min(1, t));
+  return (
+    "#" +
+    ca
+      .map((v, i) =>
+        Math.round(v * (1 - clamped) + cb[i] * clamped)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
 }
 
 /** Convert HSL (h: 0–360, s: 0–100, l: 0–100) to a hex string. */
@@ -185,21 +222,38 @@ export function flipColorRef(ref: ColorRef): ColorRef {
   return hslToColor(ref.name, ref.h, ref.s, newL);
 }
 
-function flipArea(area: ColoredArea): ColoredArea {
-  return {
-    bg: flipColorRef(area.bg),
-    fg: flipColorRef(area.fg),
-    active: flipColorRef(area.active),
-  };
+function flipSurface(surface: Partial<Surface>): Partial<Surface> {
+  const out: Partial<Surface> = {};
+  if (surface.bg !== undefined) out.bg = flipColorRef(surface.bg);
+  if (surface.fg !== undefined) out.fg = flipColorRef(surface.fg);
+  if (surface.border !== undefined) out.border = flipColorRef(surface.border);
+  return out;
+}
+
+function flipArea(area: Area): Area {
+  const flipped: Area = { base: flipSurface(area.base) as Surface };
+  if (area.states) {
+    flipped.states = {};
+    for (const state of Object.keys(area.states) as SurfaceState[]) {
+      flipped.states[state] = flipSurface(area.states[state] ?? {});
+    }
+  }
+  return flipped;
 }
 
 function flipOpaqueColor(oc: OpaqueColor): OpaqueColor {
   return { color: flipColorRef(oc.color), opacity: oc.opacity };
 }
 
+function flipRefs<T extends Record<string, ColorRef>>(refs: T): T {
+  const out = {} as Record<string, ColorRef>;
+  for (const key of Object.keys(refs)) out[key] = flipColorRef(refs[key]);
+  return out as T;
+}
+
 /**
  * Derive the opposite theme variant (dark → light or light → dark) for the
- * Layout and Syntax layers of a ColorScheme.
+ * Layout, Syntax, Accent and Status layers of a ColorScheme.
  *
  * Rules (mirrors the Palette Deriver philosophy):
  * - ANSI key references are remapped to their bright/dim counterpart.
@@ -209,34 +263,24 @@ function flipOpaqueColor(oc: OpaqueColor): OpaqueColor {
  */
 export function deriveOppositeTheme(
   scheme: ColorScheme,
-): Pick<ColorScheme, "layout" | "syntax"> {
-  const { layout, syntax } = scheme;
+): Pick<ColorScheme, "layout" | "syntax" | "accent" | "status"> {
+  const { layout, syntax, accent, status } = scheme;
 
-  const newLayout: LayoutColors = {
-    general: flipArea(layout.general),
-    panels: flipArea(layout.panels),
-    sidebars: flipArea(layout.sidebars),
-    tabs: flipArea(layout.tabs),
-    statusbars: flipArea(layout.statusbars),
+  const newLayout = {
     borders: flipOpaqueColor(layout.borders),
-    selection: flipArea(layout.selection),
-  };
+  } as LayoutColors;
+  for (const key of AREA_KEYS) newLayout[key] = flipArea(layout[key]);
 
-  const newSyntax: SyntaxColors = {
-    keywords: flipColorRef(syntax.keywords),
-    types: flipColorRef(syntax.types),
-    functions: flipColorRef(syntax.functions),
-    methods: flipColorRef(syntax.methods),
-    variables: flipColorRef(syntax.variables),
-    constants: flipColorRef(syntax.constants),
-    strings: flipColorRef(syntax.strings),
-    numbers: flipColorRef(syntax.numbers),
-    comments: flipColorRef(syntax.comments),
-    operators: flipColorRef(syntax.operators),
-    punctuation: flipColorRef(syntax.punctuation),
-  };
+  const newSyntax: SyntaxColors = flipRefs(syntax);
+  const newAccent: AccentColors = flipRefs(accent);
+  const newStatus: StatusColors = flipRefs(status);
 
-  return { layout: newLayout, syntax: newSyntax };
+  return {
+    layout: newLayout,
+    syntax: newSyntax,
+    accent: newAccent,
+    status: newStatus,
+  };
 }
 
 /**

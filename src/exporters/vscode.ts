@@ -1,5 +1,6 @@
 import type { ColorScheme } from "../types";
-import { resolveColor, hexWithOpacity } from "../color-utils";
+import { resolveColor, hexToHSL, hexWithOpacity } from "../color-utils";
+import { resolveSurface } from "../areas";
 
 /** Structural shape of a VS Code color theme JSON file. */
 export type VSCodeTheme = {
@@ -14,76 +15,116 @@ export type VSCodeTheme = {
   }[];
 };
 
+/** Replaces/appends a 2-digit hex alpha on a `#rrggbb[aa]` color. */
+const withAA = (hex: string, aa: string) => hex.slice(0, 7) + aa;
+
 /** Builds the VS Code color theme object from a colorschemer ColorScheme. */
 export function toVSCodeTheme(scheme: ColorScheme): VSCodeTheme {
-  const { ansi, layout, syntax } = scheme;
+  const { ansi, layout, syntax, accent, status } = scheme;
   const r = (ref: Parameters<typeof resolveColor>[0]) =>
     resolveColor(ref, ansi).hex;
   const ro = (ref: Parameters<typeof resolveColor>[0], opacity: number) =>
     hexWithOpacity(r(ref), opacity);
 
-  const bg = resolveColor(layout.general.bg, ansi);
-  const type: "dark" | "light" = bg.l < 50 ? "dark" : "light";
+  const editor = resolveSurface(scheme, "editor");
+  const panels = resolveSurface(scheme, "panels");
+  const panelsFocus = resolveSurface(scheme, "panels", "focus");
+  const sidebars = resolveSurface(scheme, "sidebars");
+  const sidebarsHover = resolveSurface(scheme, "sidebars", "hover");
+  const sidebarsSelected = resolveSurface(scheme, "sidebars", "selected");
+  const tabs = resolveSurface(scheme, "tabs");
+  const tabsHover = resolveSurface(scheme, "tabs", "hover");
+  const tabsActive = resolveSurface(scheme, "tabs", "active");
+  const statusbar = resolveSurface(scheme, "statusbar");
+  const buttons = resolveSurface(scheme, "buttons");
+  const buttonsHover = resolveSurface(scheme, "buttons", "hover");
+  const selection = resolveSurface(scheme, "selection");
+
+  const border = r(layout.borders.color);
+  const primary = r(accent.primary);
+  const cursor = r(accent.cursor);
+  const link = r(accent.link);
+
+  const type: "dark" | "light" = hexToHSL(editor.bg).l < 50 ? "dark" : "light";
 
   return {
     $schema: "vscode://schemas/color-theme",
     name: `${scheme.name} (colorschemer)`,
     type,
     colors: {
-      "editor.background": r(layout.general.bg),
-      "editor.foreground": r(layout.general.fg),
-      "editorCursor.foreground": r(layout.general.active),
-      "editor.lineHighlightBackground": ro(layout.panels.bg, 0.25),
-      "editor.selectionBackground": ro(layout.selection.bg, 0.4),
-      "editor.selectionForeground": r(layout.selection.fg),
-      "editor.selectionHighlightBackground": ro(layout.selection.active, 0.25),
-      "editorLineNumber.foreground": r(layout.general.fg) + "55",
-      "editorLineNumber.activeForeground": r(layout.general.fg),
-      "editorIndentGuide.background1": r(layout.borders.color) + "55",
-      "editorIndentGuide.activeBackground1": r(layout.borders.color),
-      "editorRuler.foreground": r(layout.borders.color) + "55",
+      "editor.background": editor.bg,
+      "editor.foreground": editor.fg,
+      "editorCursor.foreground": cursor,
+      "editor.lineHighlightBackground": withAA(panels.bg, "40"),
+      "editor.selectionBackground": withAA(selection.bg, "66"),
+      "editor.selectionForeground": selection.fg,
+      "editor.selectionHighlightBackground": withAA(selection.bg, "40"),
+      "editorLineNumber.foreground": withAA(editor.fg, "55"),
+      "editorLineNumber.activeForeground": editor.fg,
+      "editorIndentGuide.background1": withAA(border, "55"),
+      "editorIndentGuide.activeBackground1": border,
+      "editorRuler.foreground": withAA(border, "55"),
 
-      "panel.background": r(layout.panels.bg),
+      "panel.background": panels.bg,
+      "panel.foreground": panels.fg,
       "panel.border": ro(layout.borders.color, layout.borders.opacity),
-      focusBorder: r(layout.panels.active),
+      focusBorder: panelsFocus.border,
 
-      "tab.activeBackground": r(layout.general.bg),
-      "tab.inactiveBackground": r(layout.tabs.bg),
-      "tab.activeForeground": r(layout.tabs.active),
-      "tab.inactiveForeground": r(layout.tabs.fg),
-      "editorGroupHeader.tabsBackground": r(layout.tabs.bg),
+      "tab.activeBackground": tabsActive.bg,
+      "tab.activeForeground": tabsActive.fg,
+      "tab.activeBorderTop": primary,
+      "tab.inactiveBackground": tabs.bg,
+      "tab.inactiveForeground": tabs.fg,
+      "tab.hoverBackground": tabsHover.bg,
+      "tab.hoverForeground": tabsHover.fg,
+      "editorGroupHeader.tabsBackground": tabs.bg,
 
-      "sideBar.background": r(layout.sidebars.bg),
-      "sideBar.foreground": r(layout.sidebars.fg),
-      "sideBarTitle.foreground": r(layout.sidebars.fg),
-      "activityBar.background": r(layout.sidebars.bg),
-      "activityBar.foreground": r(layout.sidebars.fg),
+      "sideBar.background": sidebars.bg,
+      "sideBar.foreground": sidebars.fg,
+      "sideBarTitle.foreground": sidebars.fg,
+      "activityBar.background": sidebars.bg,
+      "activityBar.foreground": sidebars.fg,
+      "activityBar.activeBorder": primary,
 
-      "statusBar.background": r(layout.statusbars.bg),
-      "statusBar.foreground": r(layout.statusbars.fg),
+      "statusBar.background": statusbar.bg,
+      "statusBar.foreground": statusbar.fg,
 
-      "titleBar.activeBackground": r(layout.panels.bg),
-      "titleBar.activeForeground": r(layout.general.fg),
+      "titleBar.activeBackground": panels.bg,
+      "titleBar.activeForeground": editor.fg,
+
+      "button.background": buttons.bg,
+      "button.foreground": buttons.fg,
+      "button.hoverBackground": buttonsHover.bg,
 
       contrastBorder: ro(layout.borders.color, layout.borders.opacity),
       "widget.border": ro(layout.borders.color, layout.borders.opacity * 0.6),
 
-      "scrollbarSlider.background": r(layout.borders.color) + "80",
-      "scrollbarSlider.hoverBackground": r(layout.borders.color),
-      "scrollbarSlider.activeBackground": r(layout.panels.active),
+      "scrollbarSlider.background": withAA(border, "80"),
+      "scrollbarSlider.hoverBackground": border,
+      "scrollbarSlider.activeBackground": primary,
 
-      "list.hoverBackground": r(layout.general.fg) + "18",
-      "list.activeSelectionBackground": ro(layout.selection.bg, 0.5),
-      "list.inactiveSelectionBackground": ro(layout.selection.bg, 0.3),
+      "list.hoverBackground": sidebarsHover.bg,
+      "list.activeSelectionBackground": sidebarsSelected.bg,
+      "list.activeSelectionForeground": sidebarsSelected.fg,
+      "list.inactiveSelectionBackground": withAA(sidebarsSelected.bg, "99"),
 
-      foreground: r(layout.general.fg),
-      descriptionForeground: r(layout.general.fg) + "99",
-      "input.placeholderForeground": r(layout.general.fg) + "66",
-      disabledForeground: r(layout.general.fg) + "44",
-      "textLink.foreground": r(layout.panels.active),
+      foreground: editor.fg,
+      descriptionForeground: withAA(editor.fg, "99"),
+      "input.placeholderForeground": withAA(editor.fg, "66"),
+      disabledForeground: withAA(editor.fg, "44"),
+      "textLink.foreground": link,
+      "textLink.activeForeground": link,
 
-      "terminal.background": r(layout.general.bg),
-      "terminal.foreground": r(layout.general.fg),
+      errorForeground: r(status.error),
+      "editorError.foreground": r(status.error),
+      "editorWarning.foreground": r(status.warning),
+      "editorInfo.foreground": r(status.info),
+      "editorGutter.addedBackground": r(status.success),
+      "editorGutter.modifiedBackground": r(status.info),
+      "editorGutter.deletedBackground": r(status.error),
+
+      "terminal.background": editor.bg,
+      "terminal.foreground": editor.fg,
       "terminal.ansiBlack": ansi.black.hex,
       "terminal.ansiRed": ansi.red.hex,
       "terminal.ansiGreen": ansi.green.hex,

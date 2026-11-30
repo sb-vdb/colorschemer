@@ -6,6 +6,8 @@ export interface ColorOption {
   title: string;
   /** Adds extra spacing before this option. */
   separated?: boolean;
+  /** Invisible, non-interactive spacer that keeps columns aligned across rows. */
+  placeholder?: boolean;
 }
 
 export interface ColorOptionList {
@@ -17,9 +19,14 @@ export interface ColorOptionList {
 /**
  * Column titles ("Color palette" / "Custom") that line up with the columns of
  * the rows built by `createColorOptionList` inside a `.color-ref-row`.
- * `paletteCount` is the number of non-separated options.
+ * `paletteCount` is the number of non-separated options. With `withAuto`, an
+ * additional leading "Auto" column is added (for rows that can fall back to a
+ * derived value).
  */
-export function createColorOptionHeader(paletteCount: number): HTMLElement {
+export function createColorOptionHeader(
+  paletteCount: number,
+  withAuto = false,
+): HTMLElement {
   const header = document.createElement("div");
   header.className = "color-option-header";
 
@@ -30,8 +37,16 @@ export function createColorOptionHeader(paletteCount: number): HTMLElement {
   const cols = document.createElement("div");
   cols.className = "color-option-list";
 
+  if (withAuto) {
+    const auto = document.createElement("span");
+    auto.className = "color-option-title";
+    auto.textContent = "Auto";
+    auto.style.width = "var(--color-option-size)";
+    cols.appendChild(auto);
+  }
+
   const palette = document.createElement("span");
-  palette.className = "color-option-title";
+  palette.className = "color-option-title" + (withAuto ? " separated" : "");
   palette.textContent = "Color palette";
   palette.style.width = `calc(${paletteCount} * var(--color-option-size) + ${paletteCount - 1} * var(--color-option-gap))`;
 
@@ -66,6 +81,12 @@ export function createColorOptionList(
     btn.type = "button";
     btn.className = "color-option";
     if (opt.separated) btn.classList.add("separated");
+    if (opt.placeholder) {
+      btn.classList.add("placeholder");
+      btn.disabled = true;
+      btn.tabIndex = -1;
+      btn.setAttribute("aria-hidden", "true");
+    }
     btn.title = opt.title;
     btn.setAttribute("role", "radio");
     btn.setAttribute("aria-label", opt.title);

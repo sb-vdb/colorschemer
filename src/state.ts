@@ -45,6 +45,9 @@ export const ConfigState = {
 
   /**
    * Update a nested field by path. E.g. update(["ansi", "red"], newColor).
+   * Missing intermediate objects (e.g. an area's optional `states`) are
+   * created. Passing `undefined` removes the field again (and prunes objects
+   * that became empty), which is how an override is reset to its derived value.
    * Truncates any "future" entries if we were in the past.
    */
   update(path: string[], value: unknown): void {
@@ -54,9 +57,25 @@ export const ConfigState = {
     }
     const next = structuredClone(_current());
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let node: any = next;
-    for (let i = 0; i < path.length - 1; i++) node = node[path[i]];
-    node[path[path.length - 1]] = value;
+    const chain: any[] = [next];
+    for (let i = 0; i < path.length - 1; i++) {
+      const parent = chain[i];
+      if (parent[path[i]] === undefined) {
+        if (value === undefined) break;
+        parent[path[i]] = {};
+      }
+      chain.push(parent[path[i]]);
+    }
+    if (value === undefined) {
+      if (chain.length === path.length) delete chain[chain.length - 1][path[path.length - 1]];
+      // Prune now-empty optional containers, but never the root-level objects.
+      for (let i = chain.length - 1; i >= 2; i--) {
+        if (Object.keys(chain[i]).length > 0) break;
+        delete chain[i - 1][path[i - 1]];
+      }
+    } else {
+      chain[chain.length - 1][path[path.length - 1]] = value;
+    }
     _history.push(next);
     if (_history.length > MAX_HISTORY) _history.shift();
     _notify();

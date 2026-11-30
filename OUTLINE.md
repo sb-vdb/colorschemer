@@ -19,10 +19,14 @@ I prepared a very basic state logic that uses immutable maps to implement a stat
 
 However, thats only the history. In order to end up reactively it may be changed to also update a signal (or another reactive object) that is exposed to the ui as the current state.
 
-The Config Model contains three components:
+The Config Model contains these components:
 - basic ANSI Coloring which is basically the "Base" Config to set the base color palette
-- Layout Coloring, lower in the hierarchy with a default ANSI Color assignment that basically inherits the base color palette in the beginning
+- Layout Coloring, lower in the hierarchy with a default ANSI Color assignment that basically inherits the base color palette in the beginning. Layout is made of *areas* (editor, panels, sidebars, tabs, statusbar, buttons, selection). Each area has a complete `base` surface (`bg`, `fg`, optional `border`) plus optional per-state overrides (`hover`, `active`, `focus`, `selected`, `disabled`). Non-overridden states are *derived* from the base surface (see `src/areas.ts`, `resolveSurface`). What a state changes depends on the kind of area: panes change their border on focus, controls like tabs/buttons change bg/fg on active/hover (`AREA_SPECS`).
+- Accent Coloring (primary, cursor, link) for interaction colors that belong to no area
+- Status Coloring (error, warning, success, info)
 - Syntax Coloring, lowest in the configuration hierarchy, same inhertiance principle
+
+Exporters must read layout colors through `resolveSurface`; simple targets only need the base surface plus `accent`.
 
 What the types do not reflect yet, is that for the Layout and Syntax colors, there may also be no explicit Color type object, but just a string that refers to a property of the ANSIColor scheme. Whenever an ANSI Color is defined (e.g. `blue` from the ANSIColors type), it automatically inherits that ANSI Colors explicit color definition.
 

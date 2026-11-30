@@ -67,25 +67,85 @@ export type SyntaxColors = {
   punctuation: ColorRef;
 };
 
-export type ColoredArea = {
-  bg: ColorRef;
-  fg: ColorRef;
-  active: ColorRef;
-};
-
 export type OpaqueColor = {
   color: ColorRef;
   opacity: number;
 };
 
-export type LayoutColors = {
-  general: ColoredArea;
-  panels: ColoredArea;
-  sidebars: ColoredArea;
-  tabs: ColoredArea;
-  statusbars: ColoredArea;
+// ─── Layout: areas, surfaces and states ─────────────────────────────────────
+
+/** The properties a surface is made of. */
+export const SURFACE_PROPS = ["bg", "fg", "border"] as const;
+export type SurfaceProp = (typeof SURFACE_PROPS)[number];
+
+/**
+ * Interaction states an area can react to. Which properties actually change
+ * in a state depends on the kind of area (see AREA_SPECS in areas.ts): large
+ * panes change their border on `focus`, controls such as tabs and buttons
+ * change bg/fg on `active`/`hover`.
+ */
+export const SURFACE_STATES = [
+  "hover",
+  "active",
+  "focus",
+  "selected",
+  "disabled",
+] as const;
+export type SurfaceState = (typeof SURFACE_STATES)[number];
+
+/**
+ * Colors of a surface. `border` is optional; when unset it falls back to the
+ * global `layout.borders` color.
+ */
+export type Surface = {
+  bg: ColorRef;
+  fg: ColorRef;
+  border?: ColorRef;
+};
+
+/**
+ * A colored area. `base` is always complete, so simple export targets only
+ * ever need to read it. `states` holds optional per-property overrides for
+ * interaction states; whatever is not overridden is derived from `base`
+ * (and the accent color) — see `resolveSurface` in areas.ts.
+ */
+export type Area = {
+  base: Surface;
+  states?: Partial<Record<SurfaceState, Partial<Surface>>>;
+};
+
+export const AREA_KEYS = [
+  "editor",
+  "panels",
+  "sidebars",
+  "tabs",
+  "statusbar",
+  "buttons",
+  "selection",
+] as const;
+export type AreaKey = (typeof AREA_KEYS)[number];
+
+export type LayoutColors = Record<AreaKey, Area> & {
+  /** Global border color, used wherever an area does not define its own. */
   borders: OpaqueColor;
-  selection: ColoredArea;
+};
+
+// ─── Accent & status ────────────────────────────────────────────────────────
+
+/** Interaction colors that do not belong to a particular surface. */
+export type AccentColors = {
+  /** Focus rings and the tint of selected items. */
+  primary: ColorRef;
+  cursor: ColorRef;
+  link: ColorRef;
+};
+
+/** Semantic status colors (diagnostics, VCS, notifications). */
+export type StatusColors = {
+  error: ColorRef;
+  warning: ColorRef;
+  success: ColorRef;
+  info: ColorRef;
 };
 
 export type ColorScheme = {
@@ -93,4 +153,6 @@ export type ColorScheme = {
   ansi: ANSIColors;
   syntax: SyntaxColors;
   layout: LayoutColors;
+  accent: AccentColors;
+  status: StatusColors;
 };
