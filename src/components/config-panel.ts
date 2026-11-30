@@ -13,6 +13,10 @@ import {
 } from "../color-utils";
 import { ConfigState } from "../state";
 import { openExportModal } from "./export-modal";
+import {
+  createColorOptionHeader,
+  createColorOptionList,
+} from "./color-option-list";
 
 /**
  * Flag that prevents the state-change subscription from triggering a full
@@ -89,28 +93,38 @@ function createColorRefRow(
   lbl.textContent = label;
   row.appendChild(lbl);
 
-  const swatch = document.createElement("span");
-  swatch.className = "ref-swatch";
-  row.appendChild(swatch);
+  const CUSTOM_ID = "custom";
+  const initialHex = resolveColor(initial, ConfigState.current.ansi).hex;
 
-  const select = document.createElement("select");
-  select.className = "ansi-ref-select";
-
-  ANSI_KEYS.forEach((k) => {
-    const opt = document.createElement("option");
-    opt.value = k;
-    opt.textContent = k;
-    select.appendChild(opt);
-  });
-  const customOpt = document.createElement("option");
-  customOpt.value = "custom";
-  customOpt.textContent = "Custom…";
-  select.appendChild(customOpt);
-  row.appendChild(select);
-
-  const customSwatch = document.createElement("span");
-  customSwatch.className = "color-swatch-circle small";
-  row.appendChild(customSwatch);
+  const optionList = createColorOptionList(
+    [
+      ...ANSI_KEYS.map((k) => ({
+        id: k,
+        color: `var(--cs-ansi-${k})`,
+        title: k,
+      })),
+      { id: CUSTOM_ID, color: initialHex, title: "Custom…", separated: true },
+    ],
+    isANSIKey(initial) ? initial : CUSTOM_ID,
+    (id) => {
+      if (id === CUSTOM_ID) {
+        if (isANSIKey(currentRef)) {
+          const hex = resolveColor(currentRef, ConfigState.current.ansi).hex;
+          currentRef = makeColor("custom", hex);
+          hexInput.value = hex;
+          optionList.setColor(CUSTOM_ID, hex);
+          withInternal(() => onChange(currentRef));
+        }
+        applyUI(currentRef);
+        hexInput.click(); // opens the color picker
+      } else {
+        currentRef = id as ANSIKey;
+        applyUI(currentRef);
+        withInternal(() => onChange(currentRef));
+      }
+    },
+  );
+  row.appendChild(optionList.element);
 
   const hexInput = document.createElement("input");
   hexInput.type = "text";
@@ -122,47 +136,19 @@ function createColorRefRow(
 
   let currentRef: ColorRef = initial;
 
-  function applySwatch(ref: ColorRef) {
-    if (isANSIKey(ref)) {
-      swatch.style.setProperty("background-color", `var(--cs-ansi-${ref})`);
-    } else {
-      swatch.style.backgroundColor = ref.hex;
-    }
-  }
-
   function applyUI(ref: ColorRef) {
     if (isANSIKey(ref)) {
-      select.value = ref;
-      customSwatch.style.display = "none";
+      optionList.setSelected(ref);
       hexInput.style.display = "none";
     } else {
-      select.value = "custom";
-      customSwatch.style.display = "";
+      optionList.setSelected(CUSTOM_ID);
+      optionList.setColor(CUSTOM_ID, ref.hex);
       hexInput.style.display = "";
-      customSwatch.style.backgroundColor = ref.hex;
       hexInput.value = ref.hex;
     }
-    applySwatch(ref);
   }
 
   applyUI(initial);
-
-  select.addEventListener("change", () => {
-    if (select.value === "custom") {
-      const hex = resolveColor(currentRef, ConfigState.current.ansi).hex;
-      customSwatch.style.display = "";
-      hexInput.style.display = "";
-      customSwatch.style.backgroundColor = hex;
-      hexInput.value = hex;
-      currentRef = makeColor("custom", hex);
-    } else {
-      customSwatch.style.display = "none";
-      hexInput.style.display = "none";
-      currentRef = select.value as ANSIKey;
-    }
-    applySwatch(currentRef);
-    withInternal(() => onChange(currentRef));
-  });
 
   hexInput.addEventListener("change", () => {
     const raw = hexInput.value.startsWith("#")
@@ -171,18 +157,11 @@ function createColorRefRow(
     if (isValidHex(raw)) {
       const norm = normalizeHex(raw);
       hexInput.value = norm;
-      customSwatch.style.backgroundColor = norm;
       currentRef = makeColor("custom", norm);
-      swatch.style.backgroundColor = norm;
+      applyUI(currentRef);
       withInternal(() => onChange(currentRef));
     } else {
-      if (isANSIKey(currentRef)) {
-        hexInput.style.display = "none";
-        customSwatch.style.display = "none";
-      } else {
-        hexInput.value = currentRef.hex;
-        customSwatch.style.backgroundColor = currentRef.hex;
-      }
+      applyUI(currentRef);
     }
   });
 
@@ -315,6 +294,7 @@ function buildLayoutTab(scheme: ColorScheme): HTMLElement {
     heading.className = "section-title";
     heading.textContent = label;
     section.appendChild(heading);
+    section.appendChild(createColorOptionHeader(ANSI_KEYS.length));
 
     section.appendChild(
       createColorRefRow("bg", area.bg, (ref) =>
@@ -342,6 +322,7 @@ function buildLayoutTab(scheme: ColorScheme): HTMLElement {
   bHeading.className = "section-title";
   bHeading.textContent = "Borders";
   bordersSection.appendChild(bHeading);
+  bordersSection.appendChild(createColorOptionHeader(ANSI_KEYS.length));
   bordersSection.appendChild(
     createColorRefRow("color", scheme.layout.borders.color, (ref) =>
       ConfigState.update(["layout", "borders", "color"], ref),
@@ -388,6 +369,8 @@ function buildSyntaxTab(scheme: ColorScheme): HTMLElement {
   const syntaxKeys = Object.keys(
     scheme.syntax,
   ) as (keyof typeof scheme.syntax)[];
+
+  pane.appendChild(createColorOptionHeader(ANSI_KEYS.length));
 
   syntaxKeys.forEach((key) => {
     pane.appendChild(

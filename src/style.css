@@ -118,6 +118,7 @@ body {
     padding: 0.35rem 0.75rem;
     transition: filter 0.1s;
     white-space: nowrap;
+    margin: .1rem;
 }
 .btn:hover {
     filter: brightness(1.15);
@@ -259,31 +260,57 @@ body {
     font-family: "JetBrains Mono", "Fira Code", monospace;
 }
 
-.ref-swatch {
-    width: 1rem;
-    height: 1rem;
-    border-radius: 2px;
-    border: 1px solid var(--app-border);
-    flex-shrink: 0;
-    transition: background-color 0.15s;
+.color-option-list {
+    --color-option-size: 1.1rem;
+    --color-option-gap: 0.25rem;
+    --color-option-separation: 0.6rem;
+    display: flex;
+    align-items: center;
+    gap: var(--color-option-gap);
 }
 
-.ansi-ref-select {
-    background: var(--app-surface2);
+.color-option-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.1rem 1rem 0;
+}
+.color-option-title {
+    display: flex;
+    justify-content: center;
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.65rem;
+    color: var(--app-text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.color-option-title.separated {
+    margin-left: var(--color-option-separation);
+}
+
+.color-option {
+    width: var(--color-option-size);
+    height: var(--color-option-size);
+    padding: 0;
     border: 1px solid var(--app-border);
     border-radius: 3px;
-    color: var(--app-text);
-    font-size: 0.78rem;
-    font-family: "JetBrains Mono", "Fira Code", monospace;
-    padding: 0.2rem 0.3rem;
-    outline: none;
     cursor: pointer;
-    flex: 1;
-    min-width: 0;
-    transition: border-color 0.1s;
+    flex-shrink: 0;
+    outline: none;
+    transition: transform 0.1s, box-shadow 0.1s;
 }
-.ansi-ref-select:focus {
-    border-color: var(--app-accent);
+.color-option.separated {
+    margin-left: var(--color-option-separation);
+}
+.color-option:hover {
+    transform: scale(1.15);
+}
+.color-option:focus-visible,
+.color-option.selected {
+    box-shadow:
+        0 0 0 2px var(--app-surface),
+        0 0 0 4px var(--app-accent);
 }
 
 /* ── Layout sections ──────────────────────────────────────────────────────── */
