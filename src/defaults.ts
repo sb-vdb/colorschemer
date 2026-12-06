@@ -21,7 +21,7 @@ const ansi: ANSIColors = {
 };
 
 export const DEFAULT_SCHEME: ColorScheme = {
-  name: "One Dark",
+  name: "Default (One Dark)",
   ansi,
   layout: {
     editor: { base: { bg: "black", fg: "lgray" } },

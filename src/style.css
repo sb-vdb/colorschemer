@@ -26,6 +26,23 @@
     --app-success: #9ece6a;
 }
 
+/* ── Config panel themes ──────────────────────────────────────────────────────
+   The :root values above are the default ("soothing") config panel theme.
+   Alternative themes override the --app-* variables scoped to #config-panel,
+   selected via its data-panel-theme attribute (see config-panel.ts). */
+
+#config-panel[data-panel-theme="neutral"] {
+    /* Greyscale surfaces, borders & text — no colour bias while picking colors */
+    --app-surface: #FFFFFF;
+    --app-surface2: #e5e5e5;
+    --app-border: #b8b8b8;
+    --app-text: #3a3a3a;
+    --app-text-dim: #7a7a7a;
+    /* Only interactive elements (buttons, selection borders, sliders) carry colour */
+    --app-accent: #000000;
+    --app-accent2: #212121;
+}
+
 body {
     background: var(--app-bg);
     color: var(--app-text);
@@ -55,30 +72,52 @@ body {
 
 .panel-header {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--app-border);
     flex-shrink: 0;
 }
 
+.panel-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.panel-logo {
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--app-accent);
+    margin: 0;
+}
+
 .scheme-name-input {
     flex: 1;
     background: var(--app-surface);
-    border: 1px solid var(--app-surface2);
+    border: 1px solid var(--app-accent);
     border-radius: 4px;
     color: var(--app-text);
-    padding: 0.3rem 0.6rem;
+    /* Match the 2rem height of the neighbouring .icon-btn elements */
+    height: 2rem;
+    padding: 0 0.6rem;
     font-size: 0.9rem;
     font-weight: 600;
     outline: none;
     transition: border-color 0.15s;
 }
-.scheme-name-input:focus {
-    border-color: var(--app-accent);
+
+.panel-header-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--app-text);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
-.history-btns {
+.btn-group {
     display: flex;
     gap: 0.25rem;
 }
@@ -108,6 +147,26 @@ body {
 .icon-btn:disabled {
     opacity: 0.3;
     cursor: default;
+}
+.icon-btn.accent {
+    background: var(--app-accent);
+    color: #fff5ee;
+}
+
+/* The export toggle carries a text label, so let it size to its content;
+   the .scheme-name-input in the same row (flex: 1) shrinks first. */
+.export-dropdown-toggle {
+    width: auto;
+    flex-shrink: 0;
+    padding: 0 0.6rem;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.icon-btn.accent:hover:not(:disabled) {
+    background: var(--app-accent);
+    color: #fff5ee;
+    filter: brightness(1.15);
 }
 
 .btn {
@@ -441,39 +500,20 @@ body {
     text-align: right;
 }
 
-/* ── Panel footer ─────────────────────────────────────────────────────────── */
+/* ── Dropdown menus ─────────────────────────────────────────────────────── */
 
-.panel-footer {
-    flex-shrink: 0;
-    border-top: 1px solid var(--app-border);
-    padding: 0.6rem 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-}
-
-.footer-row {
-    display: flex;
-    gap: 0.4rem;
-}
-.footer-row .btn {
-    flex: 1;
-    text-align: center;
-}
-
-.export-dropdown {
+.export-dropdown,
+.app-settings-dropdown {
     position: relative;
-    flex: 1;
 }
-.export-dropdown-toggle {
-    width: 100%;
-}
+
 .export-dropdown-menu {
     display: none;
     position: absolute;
-    bottom: calc(100% + 0.3rem);
-    left: 0;
+    top: calc(100% + 0.3rem);
     right: 0;
+    min-width: 9rem;
+    z-index: 20;
     flex-direction: column;
     background: var(--app-surface2);
     border: 1px solid var(--app-border);
@@ -847,24 +887,6 @@ dialog#export-modal::backdrop {
 .deriver-btn {
     align-self: flex-start;
     font-size: 0.78rem;
-}
-
-/* ── Theme Switcher (footer widget) ──────────────────────────────────────── */
-
-.theme-switcher-section {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    padding: 0.6rem 1rem 0.75rem;
-    background: color-mix(in srgb, var(--app-accent) 8%, var(--app-surface));
-    border: 1px solid
-        color-mix(in srgb, var(--app-accent) 25%, var(--app-border));
-    border-radius: 4px;
-}
-
-.theme-switcher-row {
-    align-items: center;
 }
 
 /* ── Scrollbar styling ──────────────────────────────────────────── */

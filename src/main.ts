@@ -1,5 +1,6 @@
 import { ConfigState } from "./state";
 import { DEFAULT_SCHEME } from "./defaults";
+import { loadSavedScheme } from "./storage";
 import { resolveColor } from "./color-utils";
 import { ANSI_KEYS, AREA_KEYS, SURFACE_PROPS, SURFACE_STATES } from "./types";
 import type { ColorRef, ColorScheme } from "./types";
@@ -49,7 +50,7 @@ function applyCSSVars(scheme: ColorScheme): void {
 
 // ─── Bootstrap ───────────────────────────────────────────────────────────────
 
-ConfigState.init(DEFAULT_SCHEME);
+ConfigState.init(loadSavedScheme() ?? DEFAULT_SCHEME);
 ConfigState.subscribe(applyCSSVars);
 applyCSSVars(ConfigState.current);
 
