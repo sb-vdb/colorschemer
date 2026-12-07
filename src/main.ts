@@ -5,7 +5,7 @@ import { resolveColor } from "./color-utils";
 import { ANSI_KEYS, AREA_KEYS, SURFACE_PROPS, SURFACE_STATES } from "./types";
 import type { ColorRef, ColorScheme } from "./types";
 import { resolveSurface } from "./areas";
-import { mountConfigPanel } from "./components/config-panel";
+import { mountConfigPanel } from "./components/config-panel/config-panel";
 import { mountPreviewPanel } from "./components/preview-panel";
 import { initExportModal } from "./components/export-modal";
 import "./coloris/coloris.js";

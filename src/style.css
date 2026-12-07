@@ -29,7 +29,7 @@
 /* ── Config panel themes ──────────────────────────────────────────────────────
    The :root values above are the default ("soothing") config panel theme.
    Alternative themes override the --app-* variables scoped to #config-panel,
-   selected via its data-panel-theme attribute (see config-panel.ts). */
+   selected via its data-panel-theme attribute (see config-panel/header.ts). */
 
 #config-panel[data-panel-theme="neutral"] {
     /* Greyscale surfaces, borders & text — no colour bias while picking colors */
